@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>eLearn : Mes cours</title>
+<link rel="stylesheet" href="dashboard.css"><link rel="stylesheet" href="enseignant.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script><script src="app.js"></script><script src="enseignant.js"></script>
+<style>
+  .grille-form { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  .alerte-ref { color: #7A4B00; background: #FFF1DB; border-radius: 8px; padding: 8px 12px; font-size: 13px; margin: 0 0 12px; }
+  .detail-cours h3 { font-size: 15px; margin: 4px 0 8px; }
+  .detail-cours .liste li { gap: 12px; }
+  @media (max-width: 700px) { .grille-form { grid-template-columns: 1fr; } }
+</style>
+</head><body><div class="app">
+<nav class="menu" id="menu" aria-label="Navigation principale"></nav>
+<main class="contenu">
+<h1>Mes cours</h1><p class="sous-titre">Créer vos modules, les placer dans le catalogue, ajouter chapitres et fichiers</p>
+
+<section class="carte"><h2 id="t-form">Nouveau module</h2>
+<form class="formulaire large" id="form-cours">
+<label for="f-titre">Nom du module</label><input id="f-titre" required>
+<label for="f-desc">Description (courte présentation du module)</label><textarea id="f-desc" rows="3"></textarea>
+
+<p class="description" style="margin:4px 0 8px"><strong>Place dans le catalogue</strong> : c'est ce qui permet aux étudiants de retrouver le module (faculté, département, niveau, année, semestre).</p>
+<p class="alerte-ref" id="alerte-ref" hidden>Aucune faculté n'existe encore : demandez à l'administrateur de créer la structure (faculté, département).</p>
+<div class="grille-form">
+  <div><label for="f-fac">Faculté</label><select id="f-fac"></select></div>
+  <div><label for="f-dep">Département</label><select id="f-dep"></select></div>
+  <div><label for="f-niv">Niveau</label><select id="f-niv"></select></div>
+  <div id="bloc-spe" hidden><label for="f-spe">Spécialité</label><select id="f-spe"></select></div>
+  <div><label for="f-ann">Année</label><select id="f-ann"></select></div>
+  <div><label for="f-sem">Semestre</label><select id="f-sem"></select></div>
+  <div><label for="f-au">Année universitaire</label><select id="f-au"></select></div>
+  <div><label for="f-statut">Statut</label><select id="f-statut"><option value="brouillon">Brouillon</option><option value="publie">Publié</option></select></div>
+</div>
+
+<label>Chapitres du module</label>
+<div id="lignes-chap"></div>
+<button class="btn clair petit" type="button" id="ajout-chap" style="margin-bottom:6px">+ Ajouter un chapitre</button>
+<p class="description" style="margin:4px 0 12px">Chaque chapitre a un titre et ses fichiers (cours, TD, vidéos...). Pour publier, il faut au moins un chapitre avec un fichier.</p>
+<div class="actions"><button class="btn" type="submit">Enregistrer</button><button class="btn clair" type="button" id="annuler">Nouveau</button></div>
+</form></section>
+
+<section class="carte"><h2>Mes modules</h2><div class="defile"><table class="tableau" id="t-cours">
+<thead><tr><th>Module</th><th>Place dans le catalogue</th><th>Statut</th><th>Actions</th></tr></thead><tbody></tbody></table></div></section>
+</main></div>
+
+<script>
+let moi, editId = null, liste = [], ouverts = new Set();
+const H = { fac: [], dep: [], niv: [], spe: [], ann: [], sem: [], speOK: true };
+const trouver = (l, id) => l.find((x) => String(x.id) === String(id));
+const num = (id) => ($(id).value ? Number($(id).value) : null);
+
+/* ---------- Listes déroulantes en cascade ---------- */
+function remplir(sel, items, vide) {
+  sel.textContent = "";
+  sel.append(el("option", { value: "" }, vide));
+  items.forEach((x) => sel.append(el("option", { value: x.id }, x.nom)));
+}
+function majSpe() {
+  const dep = $("f-dep").value, niv = $("f-niv").value;
+  const l = H.spe.filter((p) => String(p.departement_id) === dep && String(p.niveau_id) === niv);
+  $("bloc-spe").hidden = !(dep && niv && l.length);
+  remplir($("f-spe"), l, "Choisir une spécialité");
+}
+function majDep() {
+  remplir($("f-dep"), H.dep.filter((d) => String(d.faculte_id) === $("f-fac").value), "Choisir un département");
+  majSpe();
+}
+function majSemestres() {
+  remplir($("f-sem"), H.sem.filter((s) => String(s.annee_id) === $("f-ann").value), "Choisir un semestre");
+}
+function majAnnees() {
+  remplir($("f-ann"), H.ann.filter((a) => String(a.niveau_id) === $("f-niv").value), "Choisir une année");
+  majSemestres();
+  majSpe();
+}
+// Années universitaires proposées : précédente, en cours, suivante (l'année commence en septembre)
+function optionsAU(valeur) {
+  const now = new Date(), d = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
+  const l = [d - 1, d, d + 1].map((y) => y + "-" + (y + 1));
+  if (valeur && !l.includes(valeur)) l.push(valeur);
+  const s = $("f-au");
+  s.textContent = "";
+  s.append(el("option", { value: "" }, "Choisir"));
+  l.forEach((v) => s.append(el("option", { value: v }, v)));
+  s.value = valeur || d + "-" + (d + 1);
+}
+
+async function chargerReferentiel() {
+  const tables = ["faculte", "departement", "niveau", "specialite", "annee", "semestre"];
+  const r = await Promise.all(tables.map((t) =>
+    db.from(t).select("*").order(["niveau", "annee", "semestre"].includes(t) ? "ordre" : "nom")));
+  H.speOK = !r[3].error;
+  if (!H.speOK) console.warn("Table specialite introuvable : lancez catalogue_complement.sql");
+  const autres = r.filter((x, i) => i !== 3 && x.error);
+  if (autres.length) alert("Impossible de charger la structure du catalogue : " + autres[0].error.message);
+  [H.fac, H.dep, H.niv, H.spe, H.ann, H.sem] = r.map((x) => x.data || []);
+  $("alerte-ref").hidden = H.fac.length > 0;
+  remplir($("f-fac"), H.fac, "Choisir une faculté");
+  remplir($("f-niv"), H.niv, "Choisir un niveau");
+  majDep();
+  majAnnees();
+  optionsAU(null);
+}
+
+/* ---------- Liste des modules ---------- */
+function emplacement(c) {
+  const d = trouver(H.dep, c.departement_id), s = trouver(H.sem, c.semestre_id);
+  if (!d || !s) return null;
+  const a = trouver(H.ann, s.annee_id);
+  return d.nom + " · " + (a ? a.nom : "?") + " · " + s.nom;
+}
+
+async function charger() {
+  const { data, error } = await db.from("cours").select("*").eq("enseignant_id", moi.id).order("titre");
+  if (error) { alert(error.message); return; }
+  liste = data;
+  const tb = $("t-cours").tBodies[0];
+  tb.textContent = "";
+  liste.forEach((c) => {
+    const zone = el("td", { colSpan: 4, className: "detail-cours", style: "background:#F4F6F8" });
+    const detail = el("tr", { hidden: !ouverts.has(c.id) }, zone);
+    if (ouverts.has(c.id)) afficherGestion(c, zone);
+    const bouton = el("button", { className: "btn clair petit" }, ouverts.has(c.id) ? "Masquer" : "Chapitres et fichiers");
+    bouton.onclick = () => {
+      detail.hidden = !detail.hidden;
+      bouton.textContent = detail.hidden ? "Chapitres et fichiers" : "Masquer";
+      if (detail.hidden) ouverts.delete(c.id); else { ouverts.add(c.id); afficherGestion(c, zone); }
+    };
+    const emp = emplacement(c);
+    const cellule = emp
+      ? el("td", {}, emp, c.annee_universitaire ? el("small", { style: "display:block;color:#5A6672" }, c.annee_universitaire) : "")
+      : el("td", {}, el("span", { className: "pastille attente" }, "Non classé"),
+          c.statut === "publie" ? el("small", { style: "display:block;color:#7A4B00" }, "Invisible dans le catalogue") : "");
+    tb.append(el("tr", {}, el("td", {}, c.titre), cellule, el("td", {}, pastilleStatut(c.statut)),
+      el("td", { className: "actions" },
+        el("button", { className: "btn clair petit", onclick: () => modifier(c) }, "Modifier"), bouton,
+        el("button", { className: "btn clair petit", onclick: () => supprimer(c) }, "Supprimer"))), detail);
+  });
+  if (!liste.length) tb.append(el("tr", {}, el("td", { colSpan: 4 }, "Aucun module.")));
+}
+
+/* ---------- Formulaire ---------- */
+function modifier(c) {
+  editId = c ? c.id : null;
+  $("t-form").textContent = c ? "Modifier le module" : "Nouveau module";
+  $("f-titre").value = c ? c.titre : "";
+  $("f-desc").value = c ? c.description || "" : "";
+  $("f-statut").value = c ? c.statut : "brouillon";
+  const dep = c && trouver(H.dep, c.departement_id);
+  const sem = c && trouver(H.sem, c.semestre_id);
+  const ann = sem && trouver(H.ann, sem.annee_id);
+  $("f-fac").value = dep ? dep.faculte_id : "";
+  majDep();
+  $("f-dep").value = dep ? dep.id : "";
+  $("f-niv").value = ann ? ann.niveau_id : "";
+  majAnnees();
+  $("f-ann").value = ann ? ann.id : "";
+  majSemestres();
+  $("f-sem").value = sem ? sem.id : "";
+  majSpe();
+  $("f-spe").value = c && c.specialite_id ? c.specialite_id : "";
+  optionsAU(c ? c.annee_universitaire : null);
+  reinitChap();
+  scrollTo(0, 0);
+}
+
+async function supprimer(c) {
+  if (!confirm("Supprimer « " + c.titre + " » et tout son contenu (chapitres, fichiers, devoirs, quiz, inscriptions) ?")) return;
+  const { error } = await db.from("cours").delete().eq("id", c.id);
+  if (error) alert(error.message);
+  charger();
+}
+
+/* ---------- Fichiers ---------- */
+function typeFichier(f) {
+  const ext = f.name.split(".").pop().toLowerCase();
+  if (ext === "pdf") return "pdf";
+  if (["mp4", "webm", "mov", "mkv"].includes(ext)) return "video";
+  if (["png", "jpg", "jpeg", "gif", "webp", "svg"].includes(ext)) return "image";
+  return "document";
+}
+// Envoie les fichiers dans le stockage et crée une ressource pour chacun, rattachée au chapitre.
+// Renvoie les noms des fichiers en échec.
+async function envoyerFichiers(coursId, fichiers, chapitreId) {
+  const echecs = [];
+  for (const f of fichiers) {
+    const chemin = coursId + "/" + Date.now() + "-" + f.name.replace(/[^\w.\-]/g, "_");
+    const { error: eu } = await db.storage.from("ressources").upload(chemin, f);
+    const { error: ei } = eu ? { error: eu } : await db.from("ressource").insert({
+      titre: f.name.replace(/\.[^.]+$/, ""), type: typeFichier(f), url_fichier: chemin,
+      cours_id: coursId, chapitre_id: chapitreId || null,
+    });
+    if (ei) echecs.push(f.name);
+  }
+  return echecs;
+}
+
+/* ---------- Chapitres (avec leurs fichiers) d'un module déjà enregistré ---------- */
+async function afficherGestion(c, zone) {
+  zone.textContent = "Chargement...";
+  const [rc, rr] = await Promise.all([
+    db.from("chapitre").select("*").eq("cours_id", c.id).order("ordre").order("id"),
+    db.from("ressource").select("*").eq("cours_id", c.id).order("id"),
+  ]);
+  zone.textContent = "";
+  if (rc.error || rr.error) { zone.append("Erreur : " + (rc.error || rr.error).message); return; }
+  const rafraichir = () => afficherGestion(c, zone);
+  const chap = rc.data, res = rr.data;
+  if (!chap.length) zone.append(el("p", { className: "description" }, "Aucun chapitre pour le moment."));
+  chap.forEach((ch, i) => zone.append(blocChapitre(c, chap, i, res.filter((r) => r.chapitre_id === ch.id), rafraichir)));
+  const orphelins = res.filter((r) => !r.chapitre_id);
+  if (orphelins.length) zone.append(el("div", { style: "margin-bottom:18px" },
+    el("h3", {}, "Fichiers sans chapitre"),
+    el("p", { className: "description", style: "margin:0 0 6px" }, "Choisissez un chapitre pour les ranger, ou supprimez-les."),
+    listeFichiers(chap, orphelins, rafraichir, true)));
+  zone.append(formChapitre(c, chap, rafraichir));
+}
+
+function listeFichiers(chap, items, rafraichir, orphelin) {
+  const ul = el("ul", { className: "liste" });
+  if (!items.length) ul.append(el("li", {}, "Aucun fichier dans ce chapitre."));
+  items.forEach((r) => {
+    const sel = el("select", { ariaLabel: "Chapitre du fichier", style: "width:auto" });
+    if (orphelin) sel.append(el("option", { value: "" }, "Sans chapitre"));
+    chap.forEach((ch, i) => sel.append(el("option", { value: ch.id }, (i + 1) + ". " + ch.titre)));
+    sel.value = r.chapitre_id ? String(r.chapitre_id) : "";
+    sel.onchange = async () => {
+      const { error } = await db.from("ressource").update({ chapitre_id: sel.value ? Number(sel.value) : null }).eq("id", r.id);
+      if (error) alert(error.message);
+      rafraichir();
+    };
+    ul.append(el("li", {},
+      el("span", {}, el("a", { href: "#", onclick: (e) => { e.preventDefault(); ouvrirFichier(r.url_fichier); } }, r.titre), " ",
+        el("span", { className: "pastille neutre" }, r.type)),
+      el("span", { className: "actions" }, sel,
+        el("button", { className: "btn clair petit", type: "button", onclick: async () => {
+          if (!confirm("Supprimer ce fichier ?")) return;
+          if (!/^https?:/.test(r.url_fichier)) await db.storage.from("ressources").remove([r.url_fichier]);
+          await db.from("ressource").delete().eq("id", r.id);
+          rafraichir();
+        } }, "Supprimer"))));
+  });
+  return ul;
+}
+
+function blocChapitre(c, chap, i, items, rafraichir) {
+  const ch = chap[i];
+  const deplacer = async (delta) => {
+    const arr = [...chap], j = i + delta;
+    if (j < 0 || j >= arr.length) return;
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+    await Promise.all(arr.map((x, k) => db.from("chapitre").update({ ordre: k + 1 }).eq("id", x.id)));
+    rafraichir();
+  };
+  const fic = el("input", { type: "file", multiple: true, ariaLabel: "Ajouter des fichiers à ce chapitre", style: "width:auto" });
+  const ajout = el("button", { className: "btn petit", type: "button", onclick: async () => {
+    if (!fic.files.length) { alert("Choisissez d'abord un fichier."); return; }
+    ajout.disabled = true; ajout.textContent = "Envoi...";
+    const ko = await envoyerFichiers(c.id, [...fic.files], ch.id);
+    if (ko.length) alert("Ces fichiers n'ont pas pu être envoyés : " + ko.join(", "));
+    rafraichir();
+  } }, "Ajouter des fichiers");
+  return el("div", { style: "margin-bottom:18px" },
+    el("div", { className: "entete" },
+      el("h3", {}, (i + 1) + ". " + ch.titre, ch.description ? el("small", { style: "display:block;font-weight:400;color:#5A6672" }, ch.description) : ""),
+      el("span", { className: "actions" },
+        el("button", { className: "btn clair petit", type: "button", ariaLabel: "Monter", disabled: i === 0, onclick: () => deplacer(-1) }, "↑"),
+        el("button", { className: "btn clair petit", type: "button", ariaLabel: "Descendre", disabled: i === chap.length - 1, onclick: () => deplacer(1) }, "↓"),
+        el("button", { className: "btn clair petit", type: "button", onclick: async () => {
+          const titre = prompt("Titre du chapitre :", ch.titre);
+          if (!titre || !titre.trim()) return;
+          const desc = prompt("Description (facultative) :", ch.description || "");
+          if (desc === null) return;
+          const { error } = await db.from("chapitre").update({ titre: titre.trim(), description: desc.trim() || null }).eq("id", ch.id);
+          if (error) alert(error.message);
+          rafraichir();
+        } }, "Modifier"),
+        el("button", { className: "btn clair petit", type: "button", onclick: async () => {
+          if (!confirm("Supprimer ce chapitre ? Ses fichiers resteront dans le module, sans chapitre.")) return;
+          const { error } = await db.from("chapitre").delete().eq("id", ch.id);
+          if (error) alert(error.message);
+          rafraichir();
+        } }, "Supprimer le chapitre"))),
+    listeFichiers(chap, items, rafraichir, false),
+    el("div", { className: "actions", style: "margin-top:8px" }, fic, ajout));
+}
+
+function formChapitre(c, chap, rafraichir) {
+  const titre = el("input", { placeholder: "Titre du nouveau chapitre", ariaLabel: "Titre du chapitre", style: "flex:1" });
+  const desc = el("input", { placeholder: "Description (facultative)", ariaLabel: "Description du chapitre", style: "flex:1" });
+  const ajout = el("button", { className: "btn petit", type: "button", onclick: async () => {
+    if (!titre.value.trim()) { alert("Donnez un titre au chapitre."); return; }
+    const ordre = chap.length ? Math.max(...chap.map((x) => x.ordre || 0)) + 1 : 1;
+    const { error } = await db.from("chapitre").insert({ titre: titre.value.trim(), description: desc.value.trim() || null, ordre, cours_id: c.id });
+    if (error) { alert(error.message); return; }
+    rafraichir();
+  } }, "Ajouter le chapitre");
+  return el("div", { className: "actions", style: "margin-top:6px" }, titre, desc, ajout);
+}
+
+/* ---------- Chapitres saisis dans le formulaire ---------- */
+let lignesChap = [];
+function ajouterLigneChap() {
+  const titre = el("input", { placeholder: "Titre du chapitre", ariaLabel: "Titre du chapitre", style: "flex:2;margin:0" });
+  const fic = el("input", { type: "file", multiple: true, ariaLabel: "Fichiers du chapitre", style: "flex:2;margin:0" });
+  const retirer = el("button", { className: "btn clair petit", type: "button" }, "Retirer");
+  const ligne = el("div", { className: "actions", style: "margin-bottom:8px;align-items:center" }, titre, fic, retirer);
+  const obj = { titre, fic };
+  retirer.onclick = () => { lignesChap = lignesChap.filter((x) => x !== obj); ligne.remove(); };
+  lignesChap.push(obj);
+  $("lignes-chap").append(ligne);
+}
+function reinitChap() { lignesChap = []; $("lignes-chap").textContent = ""; ajouterLigneChap(); }
+$("ajout-chap").onclick = ajouterLigneChap;
+
+/* ---------- Enregistrer ---------- */
+$("form-cours").onsubmit = async (e) => {
+  e.preventDefault();
+  const speVisible = !$("bloc-spe").hidden;
+  const champs = {
+    titre: $("f-titre").value.trim(),
+    description: $("f-desc").value.trim() || null,
+    statut: $("f-statut").value,
+    departement_id: num("f-dep"),
+    semestre_id: num("f-sem"),
+    annee_universitaire: $("f-au").value || null,
+  };
+  if (H.speOK) champs.specialite_id = speVisible ? num("f-spe") : null;
+  const nouveaux = lignesChap.filter((x) => x.titre.value.trim() || x.fic.files.length);
+  if (nouveaux.some((x) => !x.titre.value.trim())) { alert("Donnez un titre à chaque chapitre qui a des fichiers."); return; }
+
+  if (champs.statut === "publie") {
+    const manque = [];
+    if (!champs.departement_id) manque.push("le département");
+    if (!champs.semestre_id) manque.push("l'année et le semestre");
+    if (!champs.annee_universitaire) manque.push("l'année universitaire");
+    if (speVisible && !champs.specialite_id) manque.push("la spécialité");
+    let n = nouveaux.reduce((s, x) => s + x.fic.files.length, 0);
+    let nbChap = nouveaux.length;
+    if (editId) {
+      const [rr, rc] = await Promise.all([
+        db.from("ressource").select("id", { count: "exact", head: true }).eq("cours_id", editId),
+        db.from("chapitre").select("id", { count: "exact", head: true }).eq("cours_id", editId),
+      ]);
+      n += rr.count || 0;
+      nbChap += rc.count || 0;
+    }
+    if (!nbChap) manque.push("au moins un chapitre (avec son titre)");
+    if (!n) manque.push("au moins un fichier de cours");
+    if (manque.length) {
+      alert("Pour publier, il faut renseigner : " + manque.join(", ") + ".\nSinon, enregistrez en brouillon.");
+      return;
+    }
+  }
+
+  let id = editId;
+  if (editId) {
+    const { error } = await db.from("cours").update(champs).eq("id", editId);
+    if (error) { alert(error.message); return; }
+  } else {
+    const { data, error } = await db.from("cours").insert({ ...champs, enseignant_id: moi.id }).select("id").single();
+    if (error) { alert(error.message); return; }
+    id = data.id;
+  }
+
+  const echecs = [];
+  if (nouveaux.length) {
+    const { data: ex } = await db.from("chapitre").select("ordre").eq("cours_id", id);
+    let ordre = (ex || []).reduce((m, x) => Math.max(m, x.ordre || 0), 0);
+    for (const x of nouveaux) {
+      ordre += 1;
+      const titre = x.titre.value.trim();
+      const { data: ch, error } = await db.from("chapitre").insert({ titre, ordre, cours_id: id }).select("id").single();
+      if (error) { echecs.push("le chapitre « " + titre + " »"); continue; }
+      if (x.fic.files.length) echecs.push(...await envoyerFichiers(id, [...x.fic.files], ch.id));
+    }
+  }
+  if (echecs.length) alert("Module enregistré, mais ceci n'a pas pu être enregistré : " + echecs.join(", "));
+  modifier(null);
+  ouverts.add(id);
+  await charger();
+};
+$("annuler").onclick = () => modifier(null);
+
+(async () => {
+  moi = await initEns("enseignant-cours"); if (!moi) return;
+  $("f-fac").onchange = majDep;
+  $("f-dep").onchange = majSpe;
+  $("f-niv").onchange = majAnnees;
+  $("f-ann").onchange = majSemestres;
+  reinitChap();
+  await chargerReferentiel();
+  await charger();
+  const id = new URLSearchParams(location.search).get("id");
+  const c = liste.find((x) => String(x.id) === id);
+  if (c) modifier(c);
+})();
+</script></body></html>

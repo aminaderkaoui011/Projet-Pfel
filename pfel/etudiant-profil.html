@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>eLearn : Mon profil</title>
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <style>
+    .identite { display: flex; align-items: center; gap: 16px; }
+    .avatar { width: 64px; height: 64px; border-radius: 50%; background: linear-gradient(135deg, #2A9AA5, #123B44); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 700; flex-shrink: 0; }
+    .identite h2 { margin: 0; font-size: 20px; }
+    .identite p { margin: 2px 0 0; color: #5A6672; font-size: 14px; }
+    .msg-etat { font-size: 13px; min-height: 18px; margin: 10px 0 0; color: #7A2E1F; }
+    .msg-etat.ok { color: #14585F; }
+  </style>
+</head>
+<body>
+  <div class="app">
+
+    <nav class="menu" aria-label="Navigation principale">
+      <div class="logo">eLearn</div>
+      <a href="etudiant.html">Tableau de bord</a>
+      <a href="etudiant-catalogue.html">Catalogue des cours</a>
+      <a href="etudiant-cours.html">Mes cours</a>
+      <a href="etudiant-devoirs.html">Devoirs &amp; quiz</a>
+      <a href="etudiant-notes.html">Mes notes</a>
+      <a href="etudiant-messages.html">Messages</a>
+      <a href="etudiant-profil.html" aria-current="page">Mon profil</a>
+      <div class="utilisateur"><span id="profil-nom"></span></div>
+      <a class="deconnexion" href="index.html">Déconnexion</a>
+    </nav>
+
+    <main class="contenu">
+      <h1>Mon profil</h1>
+      <p class="sous-titre">Vos informations personnelles</p>
+
+      <section class="carte">
+        <div class="identite">
+          <div class="avatar" id="avatar"></div>
+          <div>
+            <h2 id="nom-complet"></h2>
+            <p id="email-affiche"></p>
+            <p><span class="pastille">Étudiant</span></p>
+          </div>
+        </div>
+      </section>
+
+        <section class="carte">
+          <h2>Mes informations</h2>
+          <form class="formulaire" id="form-profil">
+            <label for="p-nom">Nom</label>
+            <input id="p-nom" disabled>
+            <label for="p-prenom">Prénom</label>
+            <input id="p-prenom" disabled>
+            <label for="p-email">Email</label>
+            <input id="p-email" type="email" disabled>
+            <label for="p-role">Rôle</label>
+            <input id="p-role" value="Étudiant" disabled>
+          </form>
+        </section>
+
+      <section class="carte" id="bloc-enseignant">
+        <h2>Compte enseignant</h2>
+        <p id="etat-enseignant" class="sous-titre"></p>
+      </section>
+    </main>
+
+  </div>
+
+  <script>
+    function afficherIdentite(p) {
+      $("nom-complet").textContent = p.prenom + " " + p.nom;
+      $("email-affiche").textContent = p.email;
+      $("avatar").textContent = ((p.prenom || "?")[0] + (p.nom || "")[0]).toUpperCase();
+      $("profil-nom").textContent = "Étudiant · " + p.prenom + " " + p.nom;
+    }
+
+    (async () => {
+      const moi = await initPage("etudiant");
+      if (!moi) return;
+      afficherIdentite(moi);
+      $("p-nom").value = moi.nom;
+      $("p-prenom").value = moi.prenom;
+      $("p-email").value = moi.email;
+
+      // Demande de compte enseignant : état de la dernière demande
+      const zone = $("etat-enseignant");
+      const { data: dem } = await db.from("demande_role").select("statut")
+        .eq("utilisateur_id", moi.id).order("date_demande", { ascending: false }).limit(1);
+      const statut = dem && dem.length ? dem[0].statut : null;
+      if (statut === "en_attente") {
+        zone.textContent = "Votre demande de compte enseignant est en cours d'examen par l'administrateur.";
+      } else {
+        zone.textContent = statut === "refusee"
+          ? "Votre dernière demande a été refusée. Vous pouvez en envoyer une nouvelle. "
+          : "Vous enseignez à l'université ? ";
+        zone.append(el("a", { href: "demande-enseignant.html" }, "Demander un compte enseignant"));
+      }
+    })();
+  </script>
+</body>
+</html>

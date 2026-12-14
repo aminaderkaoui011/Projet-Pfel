@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>eLearn : Devoirs & quiz</title>
+<link rel="stylesheet" href="dashboard.css"><link rel="stylesheet" href="enseignant.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script><script src="app.js"></script><script src="enseignant.js"></script>
+<style>
+  /* Fenêtre des questions : même style que la fenêtre de connexion du site */
+  dialog.fenetre { border: 0; border-radius: 16px; padding: 0; width: 92%; max-width: 640px; box-shadow: 0 20px 60px rgba(0, 0, 0, .3); overflow: hidden; color: var(--texte); font-family: inherit; }
+  dialog.fenetre[open] { animation: apparait .2s ease-out; }
+  dialog.fenetre::backdrop { background: rgba(18, 59, 68, .55); backdrop-filter: blur(3px); }
+  @keyframes apparait { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }
+  .fenetre .tete { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 20px; background: var(--vert-fonce); color: #fff; }
+  .fenetre .tete h2 { margin: 0; font-size: 17px; }
+  .fenetre .tete small { display: block; color: var(--clair); font-size: 12px; font-weight: 400; margin-top: 2px; }
+  .fenetre .fermer { background: none; border: 0; color: #fff; font-size: 26px; line-height: 1; cursor: pointer; }
+  .fenetre .corps { padding: 18px 20px 22px; max-height: 72vh; overflow-y: auto; background: #fff; }
+  .fenetre h3 { font-size: 14px; margin: 0 0 8px; }
+  .fenetre hr { border: 0; border-top: 1px solid var(--bordure); margin: 18px 0; }
+  .q-item { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid #EEF1F4; font-size: 14px; }
+  .q-item:last-child { border-bottom: 0; }
+  .q-item ol { margin: 6px 0 0; padding-left: 20px; color: var(--gris); font-size: 13px; }
+  .q-item li.bonne { color: var(--pastille-texte); font-weight: 600; }
+  .choix-ligne { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .formulaire .choix-ligne input[type=text] { flex: 1; margin: 0; }
+  .formulaire .choix-ligne input[type=radio] { width: auto; margin: 0; accent-color: var(--vert); }
+  .aide-q { font-size: 12px; color: var(--gris); margin: 0 0 8px; }
+  .msg-q { font-size: 13px; min-height: 18px; margin: 10px 0 0; color: #7A2E1F; }
+  .pied-q { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+</style>
+</head><body><div class="app">
+<nav class="menu" id="menu" aria-label="Navigation principale"></nav>
+<main class="contenu">
+<h1>Devoirs &amp; quiz</h1><p class="sous-titre">Créer les travaux à rendre et les quiz de vos cours</p>
+<div class="deux-colonnes">
+<section class="carte"><h2>Nouveau devoir</h2><form class="formulaire large" id="form-devoir">
+<label for="d-cours">Cours</label><select id="d-cours" required></select>
+<label for="d-titre">Titre</label><input id="d-titre" required>
+<label for="d-consigne">Consigne</label><textarea id="d-consigne" rows="3"></textarea>
+<label for="d-fichier">Sujet joint (PDF, optionnel)</label><input id="d-fichier" type="file">
+<label for="d-date">Date limite</label><input id="d-date" type="datetime-local" required>
+<button class="btn" type="submit">Créer le devoir</button></form></section>
+<section class="carte"><h2>Nouveau quiz</h2><form class="formulaire large" id="form-quiz">
+<label for="q-cours">Cours</label><select id="q-cours" required></select>
+<label for="q-titre">Titre</label><input id="q-titre" required>
+<label for="q-duree">Durée (minutes)</label><input id="q-duree" type="number" min="1">
+<button class="btn" type="submit">Créer le quiz</button></form></section>
+</div>
+<section class="carte"><h2>Devoirs</h2><div class="defile"><table class="tableau" id="t-devoirs">
+<thead><tr><th>Devoir</th><th>Cours</th><th>Date limite</th><th>Copies</th><th>Actions</th></tr></thead><tbody></tbody></table></div></section>
+<section class="carte"><h2>Quiz</h2><div class="defile"><table class="tableau" id="t-quiz">
+<thead><tr><th>Quiz</th><th>Cours</th><th>Durée</th><th>Questions</th><th>Actions</th></tr></thead><tbody></tbody></table></div></section>
+</main></div>
+
+<!-- Fenêtre : questions d'un quiz -->
+<dialog class="fenetre" id="dlg-q" aria-labelledby="dlg-titre">
+  <div class="tete">
+    <div><h2 id="dlg-titre">Questions</h2><small id="dlg-sous"></small></div>
+    <button class="fermer" type="button" id="dlg-fermer" aria-label="Fermer">&times;</button>
+  </div>
+  <div class="corps">
+    <h3>Questions du quiz</h3>
+    <div id="q-liste"></div>
+    <hr>
+    <h3>Nouvelle question</h3>
+    <form class="formulaire large" id="form-question">
+      <label for="q-enonce">Énoncé</label>
+      <textarea id="q-enonce" rows="2" required></textarea>
+      <label>Choix possibles</label>
+      <p class="aide-q">Écrivez les choix et cochez le bouton rond de la bonne réponse.</p>
+      <div id="q-choix"></div>
+      <button class="btn clair petit" type="button" id="q-ajout-choix">+ Ajouter un choix</button>
+      <p class="msg-q" id="msg-q" role="status"></p>
+      <div class="pied-q">
+        <button class="btn" type="submit">Enregistrer la question</button>
+        <button class="btn clair" type="button" id="q-fermer">Fermer</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+
+<script>
+let moi, cours = [], quizOuvert = null;
+async function charger() {
+  const ids = cours.length ? cours.map((c) => c.id) : [0];
+  const [rd, rq] = await Promise.all([
+    db.from("devoir").select("id, titre, date_limite, fichier_sujet, cours(titre), remise(id)").in("cours_id", ids).order("date_limite"),
+    db.from("quiz").select("id, titre, duree, cours(titre), question(id)").in("cours_id", ids).order("id")]);
+  const td = $("t-devoirs").tBodies[0]; td.textContent = "";
+  (rd.data || []).forEach((d) => td.append(el("tr", {}, el("td", {}, d.titre, d.fichier_sujet ? el("br") : "", d.fichier_sujet ? el("a", { href: "#", onclick: (e) => { e.preventDefault(); ouvrirFichier(d.fichier_sujet); } }, "Voir le sujet") : ""), el("td", {}, d.cours.titre), el("td", {}, dateFr(d.date_limite)), el("td", {}, String(d.remise.length)),
+    el("td", { className: "actions" }, el("a", { className: "btn clair petit", href: "enseignant-notes.html?devoir=" + d.id }, "Corriger"),
+      el("button", { className: "btn clair petit", onclick: () => suppr("devoir", d.id, d.titre, d.fichier_sujet) }, "Supprimer")))));
+  if (!td.rows.length) td.append(el("tr", {}, el("td", { colSpan: 5 }, "Aucun devoir.")));
+  const tq = $("t-quiz").tBodies[0]; tq.textContent = "";
+  (rq.data || []).forEach((q) => tq.append(el("tr", {}, el("td", {}, q.titre), el("td", {}, q.cours.titre), el("td", {}, q.duree ? q.duree + " min" : "—"), el("td", {}, String(q.question.length)),
+    el("td", { className: "actions" }, el("button", { className: "btn petit", onclick: () => ouvrirQuestions(q) }, "Questions"),
+      el("button", { className: "btn clair petit", onclick: () => suppr("quiz", q.id, q.titre) }, "Supprimer")))));
+  if (!tq.rows.length) tq.append(el("tr", {}, el("td", { colSpan: 5 }, "Aucun quiz.")));
+}
+async function suppr(table, id, nom, fichier) {
+  if (!confirm("Supprimer « " + nom + " » ?")) return;
+  if (fichier && !/^https?:/.test(fichier)) await db.storage.from("ressources").remove([fichier]);
+  const { error } = await db.from(table).delete().eq("id", id);
+  if (error) alert(error.message);
+  charger();
+}
+
+/* ---------- Fenêtre des questions ---------- */
+const dlg = $("dlg-q");
+let lignesChoix = [];
+
+function ajouterChoix(texte) {
+  const radio = el("input", { type: "radio", name: "bonne", ariaLabel: "Bonne réponse" });
+  const champ = el("input", { type: "text", placeholder: "Choix " + (lignesChoix.length + 1), ariaLabel: "Texte du choix" });
+  if (texte) champ.value = texte;
+  const retirer = el("button", { className: "btn clair petit", type: "button", ariaLabel: "Retirer ce choix" }, "×");
+  const ligne = el("div", { className: "choix-ligne" }, radio, champ, retirer);
+  const obj = { radio, champ };
+  retirer.onclick = () => {
+    if (lignesChoix.length <= 2) { $("msg-q").textContent = "Une question a au moins 2 choix."; return; }
+    lignesChoix = lignesChoix.filter((x) => x !== obj); ligne.remove();
+  };
+  lignesChoix.push(obj);
+  $("q-choix").append(ligne);
+}
+function reinitFormulaire() {
+  $("form-question").reset();
+  $("msg-q").textContent = "";
+  $("q-choix").textContent = ""; lignesChoix = [];
+  for (let i = 0; i < 4; i++) ajouterChoix();
+}
+
+async function chargerQuestions() {
+  const zone = $("q-liste");
+  const { data, error } = await db.from("question").select("id, enonce, choix, bonne_reponse").eq("quiz_id", quizOuvert.id).order("id");
+  zone.textContent = "";
+  if (error) { zone.textContent = "Erreur : " + error.message; return; }
+  if (!data.length) zone.append(el("p", { className: "description" }, "Aucune question pour le moment."));
+  data.forEach((q, i) => {
+    const liste = el("ol", { type: "A" });
+    (q.choix || []).forEach((c) => liste.append(el("li", { className: c === q.bonne_reponse ? "bonne" : "" }, c + (c === q.bonne_reponse ? " ✓" : ""))));
+    const btn = el("button", { className: "btn clair petit", type: "button" }, "Supprimer");
+    let attente = null;
+    btn.onclick = async () => {
+      if (!attente) {            // premier clic : demander confirmation sur le bouton lui-même
+        btn.textContent = "Confirmer ?";
+        attente = setTimeout(() => { btn.textContent = "Supprimer"; attente = null; }, 3000);
+        return;
+      }
+      clearTimeout(attente);
+      const { error: e } = await db.from("question").delete().eq("id", q.id);
+      if (e) { $("msg-q").textContent = "Erreur : " + e.message; return; }
+      chargerQuestions(); charger();
+    };
+    zone.append(el("div", { className: "q-item" }, el("div", {}, el("strong", {}, (i + 1) + ". " + q.enonce), liste), btn));
+  });
+}
+
+function ouvrirQuestions(q) {
+  quizOuvert = q;
+  $("dlg-titre").textContent = "Questions : " + q.titre;
+  $("dlg-sous").textContent = q.cours ? q.cours.titre : "";
+  reinitFormulaire();
+  chargerQuestions();
+  dlg.showModal();
+}
+
+$("q-ajout-choix").onclick = () => ajouterChoix();
+$("dlg-fermer").onclick = $("q-fermer").onclick = () => dlg.close();
+dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });   // clic sur le fond : fermer
+
+$("form-question").onsubmit = async (e) => {
+  e.preventDefault();
+  const msg = $("msg-q");
+  const enonce = $("q-enonce").value.trim();
+  const remplis = lignesChoix.filter((x) => x.champ.value.trim());
+  if (remplis.length < 2) { msg.textContent = "Écrivez au moins 2 choix."; return; }
+  const bonne = remplis.find((x) => x.radio.checked);
+  if (!bonne) { msg.textContent = "Cochez la bonne réponse."; return; }
+  const choix = remplis.map((x) => x.champ.value.trim());
+  if (new Set(choix).size !== choix.length) { msg.textContent = "Deux choix sont identiques."; return; }
+  msg.textContent = "Enregistrement...";
+  const { error } = await db.from("question").insert({ enonce, choix, bonne_reponse: bonne.champ.value.trim(), quiz_id: quizOuvert.id });
+  if (error) { msg.textContent = "Erreur : " + error.message; return; }
+  reinitFormulaire();
+  msg.textContent = "Question ajoutée.";
+  chargerQuestions(); charger();
+};
+
+/* ---------- Devoirs et quiz : création ---------- */
+$("form-devoir").onsubmit = async (e) => {
+  e.preventDefault();
+  let chemin = null;
+  const f = $("d-fichier").files[0];
+  if (f) {
+    chemin = $("d-cours").value + "/sujets/" + Date.now() + "-" + f.name.replace(/[^\w.\-]/g, "_");
+    const { error: eu } = await db.storage.from("ressources").upload(chemin, f);
+    if (eu) { alert("Envoi impossible : " + eu.message); return; }
+  }
+  const { error } = await db.from("devoir").insert({ titre: $("d-titre").value.trim(), consigne: $("d-consigne").value.trim() || null,
+    date_limite: new Date($("d-date").value).toISOString(), cours_id: $("d-cours").value, fichier_sujet: chemin });
+  if (error) { alert(error.message); return; }
+  $("form-devoir").reset(); charger();
+};
+$("form-quiz").onsubmit = async (e) => {
+  e.preventDefault();
+  const { error } = await db.from("quiz").insert({ titre: $("q-titre").value.trim(), duree: $("q-duree").value || null, cours_id: $("q-cours").value });
+  if (error) { alert(error.message); return; }
+  $("form-quiz").reset(); charger();
+};
+(async () => {
+  moi = await initEns("enseignant-devoirs"); if (!moi) return;
+  cours = await mesCours(moi);
+  remplirCours($("d-cours"), cours); remplirCours($("q-cours"), cours);
+  charger();
+})();
+</script></body></html>

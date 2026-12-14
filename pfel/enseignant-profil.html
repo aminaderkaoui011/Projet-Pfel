@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>eLearn : Mon profil</title>
+  <link rel="stylesheet" href="dashboard.css"><link rel="stylesheet" href="enseignant.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script><script src="app.js"></script><script src="enseignant.js"></script>
+  <style>
+    .identite { display: flex; align-items: center; gap: 16px; }
+    .avatar { width: 64px; height: 64px; border-radius: 50%; background: linear-gradient(135deg, #2A9AA5, #123B44); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 700; flex-shrink: 0; }
+    .identite h2 { margin: 0; font-size: 20px; }
+    .identite p { margin: 2px 0 0; color: #5A6672; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="app">
+
+    <nav class="menu" id="menu" aria-label="Navigation principale"></nav>
+
+    <main class="contenu">
+      <h1>Mon profil</h1>
+      <p class="sous-titre">Vos informations personnelles</p>
+
+      <section class="carte">
+        <div class="identite">
+          <div class="avatar" id="avatar"></div>
+          <div>
+            <h2 id="nom-complet"></h2>
+            <p id="email-affiche"></p>
+            <p><span class="pastille">Enseignant</span></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="carte">
+        <h2>Mes informations</h2>
+        <form class="formulaire" id="form-profil">
+          <label for="p-nom">Nom</label>
+          <input id="p-nom" disabled>
+          <label for="p-prenom">Prénom</label>
+          <input id="p-prenom" disabled>
+          <label for="p-email">Email</label>
+          <input id="p-email" type="email" disabled>
+          <label for="p-role">Rôle</label>
+          <input id="p-role" value="Enseignant" disabled>
+        </form>
+      </section>
+    </main>
+
+  </div>
+
+  <script>
+    (async () => {
+      const moi = await initEns("enseignant-profil");
+      if (!moi) return;
+      $("nom-complet").textContent = moi.prenom + " " + moi.nom;
+      $("email-affiche").textContent = moi.email;
+      $("avatar").textContent = ((moi.prenom || "?")[0] + (moi.nom || "")[0]).toUpperCase();
+      $("p-nom").value = moi.nom;
+      $("p-prenom").value = moi.prenom;
+      $("p-email").value = moi.email;
+    })();
+  </script>
+</body>
+</html>

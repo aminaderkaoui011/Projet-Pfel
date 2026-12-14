@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>eLearn : Inscriptions</title>
+<link rel="stylesheet" href="dashboard.css"><link rel="stylesheet" href="enseignant.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script><script src="app.js"></script><script src="enseignant.js"></script>
+</head><body><div class="app">
+<nav class="menu" id="menu" aria-label="Navigation principale"></nav>
+<main class="contenu">
+<h1>Inscriptions</h1><p class="sous-titre">Les étudiants inscrits à vos modules, avec la date et l'heure de leur inscription</p>
+<form class="filtres" onsubmit="return false">
+<label class="cache" for="f-cours">Module</label><select id="f-cours"></select>
+<label class="cache" for="f-nom">Rechercher un étudiant</label><input id="f-nom" type="search" placeholder="Rechercher un étudiant...">
+</form>
+<section class="carte"><div class="entete"><h2>Étudiants inscrits</h2><span class="pastille" id="nb">0</span></div>
+<div class="defile"><table class="tableau" id="t-insc">
+<thead><tr><th>Étudiant</th><th>Email</th><th>Module</th><th>Date d'inscription</th><th>Heure</th></tr></thead><tbody></tbody></table></div></section>
+</main></div>
+<script>
+let moi, cours = [], lignes = [];
+
+const dateLongue = (d) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+const heure = (d) => new Date(d).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+
+function afficher() {
+  const q = $("f-nom").value.trim().toLowerCase();
+  const liste = lignes.filter((i) => {
+    const e = i.etudiant || {};
+    return ((e.prenom || "") + " " + (e.nom || "") + " " + (e.email || "")).toLowerCase().includes(q);
+  });
+  const tb = $("t-insc").tBodies[0]; tb.textContent = "";
+  liste.forEach((i) => {
+    const e = i.etudiant || {};
+    tb.append(el("tr", {}, el("td", {}, (e.prenom || "?") + " " + (e.nom || "")), el("td", {}, e.email || "—"),
+      el("td", {}, i.cours ? i.cours.titre : ""), el("td", {}, dateLongue(i.date_inscription)), el("td", {}, heure(i.date_inscription))));
+  });
+  if (!liste.length) tb.append(el("tr", {}, el("td", { colSpan: 5 }, "Aucun étudiant inscrit.")));
+  $("nb").textContent = liste.length + (liste.length > 1 ? " étudiants" : " étudiant");
+}
+
+async function charger() {
+  const ids = cours.length ? cours.map((c) => c.id) : [0];
+  let q = db.from("inscription")
+    .select("id, date_inscription, cours_id, cours(titre), etudiant:utilisateur!etudiant_id(prenom, nom, email)")
+    .eq("statut", "acceptee").in("cours_id", ids).order("date_inscription", { ascending: false });
+  if ($("f-cours").value) q = q.eq("cours_id", $("f-cours").value);
+  const { data, error } = await q;
+  if (error) { $("t-insc").tBodies[0].textContent = ""; $("t-insc").tBodies[0].append(el("tr", {}, el("td", { colSpan: 5 }, error.message))); return; }
+  lignes = data;
+  afficher();
+}
+
+(async () => {
+  moi = await initEns("enseignant-inscriptions"); if (!moi) return;
+  cours = await mesCours(moi);
+  remplirCours($("f-cours"), cours, "Tous mes modules");
+  $("f-cours").onchange = charger;
+  $("f-nom").oninput = afficher;
+  charger();
+})();
+</script></body></html>

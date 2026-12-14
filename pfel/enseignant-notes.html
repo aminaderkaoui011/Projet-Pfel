@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>eLearn : Notes & bulletins</title>
+<link rel="stylesheet" href="dashboard.css"><link rel="stylesheet" href="enseignant.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script><script src="app.js"></script><script src="enseignant.js"></script>
+</head><body><div class="app">
+<nav class="menu" id="menu" aria-label="Navigation principale"></nav>
+<main class="contenu">
+<h1>Notes &amp; bulletins</h1><p class="sous-titre">Corriger les copies et suivre les résultats de chaque cours</p>
+<form class="filtres" onsubmit="return false">
+<label class="cache" for="f-devoir">Devoir</label><select id="f-devoir"></select>
+<label class="cache" for="f-etat">État</label><select id="f-etat"><option value="">Toutes les copies</option><option value="a_corriger">À corriger</option><option value="notees">Déjà notées</option></select>
+</form>
+<section class="carte"><h2>Copies rendues</h2><div class="defile"><table class="tableau" id="t-copies">
+<thead><tr><th>Étudiant</th><th>Devoir</th><th>Rendu le</th><th>Fichier</th><th>Note /20</th><th>Commentaire</th><th></th></tr></thead><tbody></tbody></table></div></section>
+<section class="carte"><div class="entete"><h2>Bulletin du cours</h2><select id="b-cours" aria-label="Cours" style="width:auto"></select></div>
+<div class="defile"><table class="tableau" id="t-bulletin">
+<thead><tr><th>Étudiant</th><th>Devoirs notés</th><th>Moyenne devoirs /20</th><th>Moyenne quiz</th></tr></thead><tbody></tbody></table></div></section>
+</main></div>
+<script>
+let moi, cours = [];
+
+// >>> Nom du bucket (Supabase > Storage) où les étudiants déposent leurs devoirs.
+// Si le lien "Ouvrir" donne une erreur, c'est probablement ce nom qu'il faut changer.
+const BUCKET_REMISES = "remises";
+
+// Ouvre une copie d'étudiant (fichier privé) dans un nouvel onglet
+async function ouvrirCopie(chemin) {
+  if (/^https?:/.test(chemin)) { window.open(chemin, "_blank"); return; }
+  const w = window.open("", "_blank");
+  const { data, error } = await db.storage.from(BUCKET_REMISES).createSignedUrl(chemin, 3600);
+  if (error) {
+    w.close();
+    alert("Impossible d'ouvrir le fichier : " + error.message + "\nVérifiez le nom du bucket (BUCKET_REMISES) et les règles de lecture.");
+    return;
+  }
+  w.location = data.signedUrl;
+}
+
+// Nom lisible : on enlève le dossier et le numéro devant le nom du fichier
+const nomFichier = (chemin) => chemin.split("/").pop().replace(/^\d+-/, "");
+
+async function copies() {
+  let q = db.from("remise").select("id, fichier, date_remise, note, commentaire, devoir_id, devoir(titre), etudiant:utilisateur!etudiant_id(prenom, nom)").order("date_remise", { ascending: false });
+  if ($("f-devoir").value) q = q.eq("devoir_id", $("f-devoir").value);
+  if ($("f-etat").value === "a_corriger") q = q.is("note", null);
+  if ($("f-etat").value === "notees") q = q.not("note", "is", null);
+  const { data, error } = await q;
+  const tb = $("t-copies").tBodies[0]; tb.textContent = "";
+  if (error) { tb.append(el("tr", {}, el("td", { colSpan: 7 }, error.message))); return; }
+  data.forEach((r) => {
+    const note = el("input", { type: "number", min: 0, max: 20, step: 0.25, value: r.note ?? "", ariaLabel: "Note" });
+    const com = el("input", { value: r.commentaire || "", ariaLabel: "Commentaire" });
+    const ok = el("button", { className: "btn petit", onclick: async () => {
+      const n = note.value === "" ? null : Number(note.value);
+      const { error: e } = await db.from("remise").update({ note: n, commentaire: com.value.trim() || null }).eq("id", r.id);
+      if (e) alert(e.message); else { ok.textContent = "Enregistré"; setTimeout(() => (ok.textContent = "Enregistrer"), 1500); bulletin(); }
+    } }, "Enregistrer");
+    const lien = el("a", { href: "#", onclick: (e) => { e.preventDefault(); ouvrirCopie(r.fichier); } }, nomFichier(r.fichier));
+    tb.append(el("tr", {}, el("td", {}, r.etudiant ? r.etudiant.prenom + " " + r.etudiant.nom : "?"), el("td", {}, r.devoir ? r.devoir.titre : ""),
+      el("td", {}, dateFr(r.date_remise)), el("td", {}, lien),
+      el("td", {}, note), el("td", {}, com), el("td", {}, ok)));
+  });
+  if (!data.length) tb.append(el("tr", {}, el("td", { colSpan: 7 }, "Aucune copie.")));
+}
+async function bulletin() {
+  const tb = $("t-bulletin").tBodies[0]; tb.textContent = "";
+  const id = $("b-cours").value; if (!id) return;
+  const [ri, rr, rt] = await Promise.all([
+    db.from("inscription").select("etudiant_id, etudiant:utilisateur!etudiant_id(prenom, nom)").eq("cours_id", id).eq("statut", "acceptee"),
+    db.from("remise").select("etudiant_id, note, devoir!inner(cours_id)").eq("devoir.cours_id", id).not("note", "is", null),
+    db.from("tentative").select("etudiant_id, score, quiz!inner(cours_id, question(id))").eq("quiz.cours_id", id)]);
+  const moy = (t) => (t.length ? t.reduce((s, x) => s + x, 0) / t.length : null);
+  (ri.data || []).forEach((i) => {
+    const n = (rr.data || []).filter((r) => r.etudiant_id === i.etudiant_id).map((r) => Number(r.note));
+    const qz = (rt.data || []).filter((t) => t.etudiant_id === i.etudiant_id && t.quiz.question.length).map((t) => 100 * t.score / t.quiz.question.length);
+    tb.append(el("tr", {}, el("td", {}, i.etudiant.prenom + " " + i.etudiant.nom), el("td", {}, String(n.length)),
+      el("td", {}, n.length ? moy(n).toFixed(2) : "—"), el("td", {}, qz.length ? Math.round(moy(qz)) + " %" : "—")));
+  });
+  if (!tb.rows.length) tb.append(el("tr", {}, el("td", { colSpan: 4 }, "Aucun étudiant inscrit.")));
+}
+(async () => {
+  moi = await initEns("enseignant-notes"); if (!moi) return;
+  cours = await mesCours(moi);
+  const ids = cours.length ? cours.map((c) => c.id) : [0];
+  const { data } = await db.from("devoir").select("id, titre").in("cours_id", ids).order("date_limite");
+  const sd = $("f-devoir"); sd.append(el("option", { value: "" }, "Tous les devoirs"));
+  (data || []).forEach((d) => sd.append(el("option", { value: d.id }, d.titre)));
+  const p = new URLSearchParams(location.search).get("devoir"); if (p) sd.value = p;
+  remplirCours($("b-cours"), cours);
+  sd.onchange = copies; $("f-etat").onchange = copies; $("b-cours").onchange = bulletin;
+  copies(); bulletin();
+})();
+</script></body></html>

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>eLearn : Modules</title>
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="stylesheet" href="dashboard.css"><link rel="stylesheet" href="admin.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script><script src="app.js"></script><script src="admin.js"></script>
+</head><body><div class="app">
+<nav class="menu" id="menu" aria-label="Navigation principale"></nav>
+<main class="contenu">
+<h1>Modules</h1><p class="sous-titre">Tous les modules de la plateforme : publier, retirer du catalogue ou supprimer</p>
+<form class="filtres" onsubmit="return false">
+<label class="cache" for="f-statut">Statut</label>
+<select id="f-statut"><option value="">Tous les statuts</option><option value="publie">Publiés</option><option value="brouillon">Brouillons</option></select>
+<label class="cache" for="f-q">Rechercher</label><input id="f-q" type="search" placeholder="Module ou enseignant...">
+</form>
+<section class="carte"><div class="entete"><h2>Modules</h2><span class="pastille" id="nb">0</span></div>
+<div class="defile"><table class="tableau" id="t-mod">
+<thead><tr><th>Module</th><th>Enseignant</th><th>Département</th><th>Inscrits</th><th>Statut</th><th>Actions</th></tr></thead><tbody></tbody></table></div></section>
+</main></div>
+<script>
+let lignes = [];
+async function charger() {
+  let q = db.from("cours").select("id, titre, statut, enseignant:utilisateur!enseignant_id(prenom, nom), departement(nom), inscription(count)").order("titre").limit(500);
+  if ($("f-statut").value) q = q.eq("statut", $("f-statut").value);
+  const { data, error } = await q;
+  if (error) { $("t-mod").tBodies[0].textContent = error.message; return; }
+  lignes = data; afficher();
+}
+function afficher() {
+  const t = $("f-q").value.trim().toLowerCase();
+  const l = lignes.filter((c) => (c.titre + " " + (c.enseignant ? c.enseignant.prenom + " " + c.enseignant.nom : "")).toLowerCase().includes(t));
+  const tb = $("t-mod").tBodies[0]; tb.textContent = "";
+  l.forEach((c) => {
+    const pub = c.statut === "publie";
+    tb.append(el("tr", {}, el("td", {}, c.titre), el("td", {}, c.enseignant ? c.enseignant.prenom + " " + c.enseignant.nom : "?"),
+      el("td", {}, c.departement ? c.departement.nom : "—"), el("td", {}, String(c.inscription && c.inscription[0] ? c.inscription[0].count : 0)),
+      el("td", {}, el("span", { className: pub ? "pastille" : "pastille attente" }, pub ? "Publié" : "Brouillon")),
+      el("td", { className: "actions" },
+        el("button", { className: "btn clair petit", onclick: async () => {
+          if (pub && !confirm("Retirer « " + c.titre + " » du catalogue ?")) return;
+          if (!alerteErreur((await db.from("cours").update({ statut: pub ? "brouillon" : "publie" }).eq("id", c.id)).error)) charger();
+        } }, pub ? "Retirer du catalogue" : "Publier"),
+        el("button", { className: "btn clair petit", onclick: async () => {
+          if (!confirm("Supprimer « " + c.titre + " » avec ses chapitres, fichiers, devoirs, quiz et inscriptions ? Action définitive.")) return;
+          if (!alerteErreur((await db.from("cours").delete().eq("id", c.id)).error)) charger();
+        } }, "Supprimer"))));
+  });
+  if (!l.length) tb.append(el("tr", {}, el("td", { colSpan: 6 }, "Aucun module.")));
+  $("nb").textContent = l.length;
+}
+(async () => { const moi = await initAdm("admin-modules"); if (!moi) return; $("f-statut").onchange = charger; $("f-q").oninput = afficher; charger(); })();
+</script></body></html>

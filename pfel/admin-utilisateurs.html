@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>eLearn : Utilisateurs</title>
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="stylesheet" href="dashboard.css"><link rel="stylesheet" href="admin.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script><script src="app.js"></script><script src="admin.js"></script>
+</head><body><div class="app">
+<nav class="menu" id="menu" aria-label="Navigation principale"></nav>
+<main class="contenu">
+<h1>Utilisateurs</h1><p class="sous-titre">Liste des enseignants et des étudiants</p>
+<form class="filtres" onsubmit="return false">
+<label class="cache" for="f-role">Rôle</label>
+<select id="f-role"><option value="">Tous les rôles</option><option value="enseignant">Enseignants</option><option value="etudiant">Étudiants</option></select>
+<label class="cache" for="f-q">Rechercher</label><input id="f-q" type="search" placeholder="Nom, prénom ou e-mail...">
+</form>
+<section class="carte"><div class="entete"><h2>Comptes</h2><span class="pastille" id="nb">0</span></div>
+<div class="defile"><table class="tableau" id="t-users">
+<thead><tr><th>Nom</th><th>E-mail</th><th>Rôle</th><th>Faculté</th><th>Département</th></tr></thead><tbody></tbody></table></div>
+<p class="description">Faculté et département : pour un enseignant, ceux de ses modules et de sa demande de compte ; pour un étudiant, ceux des modules auxquels il est inscrit.</p>
+<div class="pagination"><button class="btn clair petit" id="prec" type="button">← Précédent</button><span id="info"></span><button class="btn clair petit" id="suiv" type="button">Suivant →</button></div></section>
+</main></div>
+<script>
+// Pages de 20 : on ne télécharge jamais toute la table (Supabase plafonne à 1000 lignes)
+const TAILLE = 20, ROLES = { etudiant: "Étudiant", enseignant: "Enseignant" };
+let page = 0;
+// Faculté(s) et département(s) de chaque personne de la page, déduits de ses modules et de sa demande
+async function lieux(data) {
+  const ens = data.filter((u) => u.role === "enseignant").map((u) => u.id);
+  const etu = data.filter((u) => u.role === "etudiant").map((u) => u.id);
+  const vide = { data: [] };
+  const [rc, rd, ri] = await Promise.all([
+    ens.length ? db.from("cours").select("enseignant_id, departement(nom, faculte(nom))").in("enseignant_id", ens) : vide,
+    ens.length ? db.from("demande_role").select("utilisateur_id, departement(nom, faculte(nom))").in("utilisateur_id", ens).eq("statut", "acceptee") : vide,
+    etu.length ? db.from("inscription").select("etudiant_id, cours(departement(nom, faculte(nom)))").in("etudiant_id", etu).eq("statut", "acceptee") : vide,
+  ]);
+  const m = {};
+  const ajout = (id, d) => {
+    if (!d) return;
+    const e = (m[id] = m[id] || { fac: new Set(), dep: new Set() });
+    if (d.faculte) e.fac.add(d.faculte.nom);
+    e.dep.add(d.nom);
+  };
+  (rc.data || []).forEach((x) => ajout(x.enseignant_id, x.departement));
+  (rd.data || []).forEach((x) => ajout(x.utilisateur_id, x.departement));
+  (ri.data || []).forEach((x) => ajout(x.etudiant_id, x.cours && x.cours.departement));
+  return m;
+}
+async function charger() {
+  let q = db.from("utilisateur").select("id, nom, prenom, email, role", { count: "exact" }).eq("valide", true);
+  q = $("f-role").value ? q.eq("role", $("f-role").value) : q.in("role", ["enseignant", "etudiant"]);
+  const t = $("f-q").value.replace(/[%,()*\\]/g, " ").trim();
+  if (t) q = q.or("nom.ilike.%" + t + "%,prenom.ilike.%" + t + "%,email.ilike.%" + t + "%");
+  const { data, error, count } = await q.order("nom").order("prenom").range(page * TAILLE, page * TAILLE + TAILLE - 1);
+  const tb = $("t-users").tBodies[0]; tb.textContent = "";
+  if (error) { tb.append(el("tr", {}, el("td", { colSpan: 5 }, error.message))); return; }
+  $("nb").textContent = count ?? 0;
+  const lx = await lieux(data);
+  const txt = (u, k) => (lx[u.id] ? [...lx[u.id][k]].join(", ") : "") || "—";
+  data.forEach((u) => tb.append(el("tr", {}, el("td", {}, u.prenom + " " + u.nom), el("td", {}, u.email),
+    el("td", {}, el("span", { className: u.role === "enseignant" ? "pastille" : "pastille neutre" }, ROLES[u.role] || u.role)),
+    el("td", {}, txt(u, "fac")), el("td", {}, txt(u, "dep")))));
+  if (!data.length) tb.append(el("tr", {}, el("td", { colSpan: 5 }, "Aucun utilisateur trouvé.")));
+  const pages = Math.max(1, Math.ceil((count || 0) / TAILLE));
+  $("info").textContent = "Page " + (page + 1) + " sur " + pages;
+  $("prec").disabled = page === 0; $("suiv").disabled = page + 1 >= pages;
+}
+(async () => {
+  const moi = await initAdm("admin-utilisateurs"); if (!moi) return;
+  $("f-role").onchange = () => { page = 0; charger(); };
+  let m; $("f-q").oninput = () => { clearTimeout(m); m = setTimeout(() => { page = 0; charger(); }, 300); };
+  $("prec").onclick = () => { if (page > 0) { page--; charger(); } };
+  $("suiv").onclick = () => { page++; charger(); };
+  charger();
+})();
+</script></body></html>

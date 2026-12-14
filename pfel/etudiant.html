@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>eLearn : Tableau de bord</title>
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</head>
+<body>
+  <div class="app">
+
+    <nav class="menu" aria-label="Navigation principale">
+      <div class="logo">eLearn</div>
+      <a href="etudiant.html" aria-current="page">Tableau de bord</a>
+      <a href="etudiant-catalogue.html">Catalogue des cours</a>
+      <a href="etudiant-cours.html">Mes cours</a>
+      <a href="etudiant-devoirs.html">Devoirs &amp; quiz</a>
+      <a href="etudiant-notes.html">Mes notes</a>
+      <a href="etudiant-messages.html">Messages</a>
+      <a href="etudiant-profil.html">Mon profil</a>
+      <div class="utilisateur"><span id="profil-nom"></span></div>
+      <a class="deconnexion" href="index.html">Déconnexion</a>
+    </nav>
+
+    <main class="contenu">
+      <h1>Tableau de bord</h1>
+      <p class="sous-titre">Vos cours, devoirs et notes</p>
+
+      <section class="grille-cours" id="mes-cours" aria-label="Mes cours">Chargement...</section>
+
+      <div class="deux-colonnes">
+        <section class="carte">
+          <h2>Devoirs à rendre</h2>
+          <ul class="liste" id="liste-devoirs"></ul>
+        </section>
+
+        <section class="carte">
+          <h2>Dernières notes</h2>
+          <ul class="liste" id="liste-notes"></ul>
+        </section>
+      </div>
+    </main>
+
+  </div>
+
+  <script>
+    const ETAT = {
+      acceptee: ["pastille", "Inscrit"],
+      en_attente: ["pastille attente", "En attente"],
+      refusee: ["pastille neutre", "Refusée"],
+    };
+
+    function vide(ul, texte) { ul.append(el("li", {}, texte)); }
+
+    (async () => {
+      const moi = await initPage("etudiant");
+      if (!moi) return;
+
+      // --- Mes cours ---
+      const zone = $("mes-cours");
+      const { data: ins } = await db.from("inscription")
+        .select("cours_id, statut").eq("etudiant_id", moi.id).order("date_inscription", { ascending: false });
+      zone.textContent = "";
+      if (!(ins || []).length) {
+        zone.append(el("p", { className: "description" }, "Vous n'êtes inscrit à aucun cours. "),
+          el("a", { href: "etudiant-catalogue.html" }, "Parcourir le catalogue"));
+      } else {
+        const { data: cours } = await db.from("cours_catalogue").select("*").in("id", ins.map((i) => i.cours_id));
+        ins.forEach((i) => {
+          const c = (cours || []).find((x) => x.id === i.cours_id);
+          if (!c) return;
+          const [classe, libelle] = ETAT[i.statut];
+          zone.append(el("article", { className: "carte carte-cours" },
+            el("h2", {}, c.titre),
+            el("span", { className: "enseignant" }, "Pr. " + c.enseignant_prenom + " " + c.enseignant_nom),
+            el("p", { className: "etat" }, el("span", { className: classe }, libelle)),
+            i.statut === "acceptee"
+              ? el("p", { className: "action" }, el("a", { className: "btn", href: "etudiant-cours.html?id=" + c.id }, "Ouvrir le cours"))
+              : ""));
+        });
+      }
+
+      // --- Devoirs à rendre (cours acceptés, date limite à venir, pas encore rendus) ---
+      const acceptes = (ins || []).filter((i) => i.statut === "acceptee").map((i) => i.cours_id);
+      const ld = $("liste-devoirs");
+      if (!acceptes.length) vide(ld, "Aucun devoir à rendre.");
+      else {
+        const [rd, rr] = await Promise.all([
+          db.from("devoir").select("id, titre, date_limite, cours(titre)").in("cours_id", acceptes)
+            .gt("date_limite", new Date().toISOString()).order("date_limite").limit(10),
+          db.from("remise").select("devoir_id").eq("etudiant_id", moi.id),
+        ]);
+        const rendus = new Set((rr.data || []).map((r) => r.devoir_id));
+        const aRendre = (rd.data || []).filter((d) => !rendus.has(d.id)).slice(0, 5);
+        if (!aRendre.length) vide(ld, "Aucun devoir à rendre.");
+        aRendre.forEach((d) => ld.append(el("li", {},
+          el("span", {}, d.titre + (d.cours ? " · " + d.cours.titre : "")),
+          el("span", { className: "pastille attente" }, dateFr(d.date_limite)))));
+      }
+
+      // --- Dernières notes ---
+      const ln = $("liste-notes");
+      const { data: notes } = await db.from("remise").select("note, devoir(titre, cours(titre))")
+        .eq("etudiant_id", moi.id).not("note", "is", null).order("date_remise", { ascending: false }).limit(5);
+      if (!(notes || []).length) vide(ln, "Aucune note pour le moment.");
+      (notes || []).forEach((n) => ln.append(el("li", {},
+        el("span", {}, n.devoir ? n.devoir.titre + (n.devoir.cours ? " · " + n.devoir.cours.titre : "") : "Devoir"),
+        el("strong", {}, n.note + "/20"))));
+    })();
+  </script>
+</body>
+</html>

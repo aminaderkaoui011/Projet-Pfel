@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>eLearn : Structure du catalogue</title>
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="stylesheet" href="dashboard.css"><link rel="stylesheet" href="admin.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script><script src="app.js"></script><script src="admin.js"></script>
+</head><body><div class="app">
+<nav class="menu" id="menu" aria-label="Navigation principale"></nav>
+<main class="contenu">
+<h1>Structure du catalogue</h1><p class="sous-titre">Facultés, départements et spécialités proposés aux enseignants et aux étudiants</p>
+<div id="zone"></div>
+<section class="carte" style="margin-top:16px"><h2>Niveaux, années et semestres</h2>
+<p class="description">Fixes pour toute l'université : Licence (L1 à L3), Master (M1, M2), Doctorat (D1, D2), avec les semestres S1 et S2.</p></section>
+</main></div>
+<script>
+let F = [], D = [], N = [], S = [];
+const nomDe = (l, id) => (l.find((x) => x.id === id) || {}).nom || "?";
+
+// Une section = une liste modifiable + un formulaire d'ajout.
+// parents : listes déroulantes de rattachement [{cle, label, options:[{id, nom}]}]
+function section(titre, table, items, parents, avertissement) {
+  const ul = el("ul", { className: "liste" });
+  if (!items.length) ul.append(el("li", {}, "Aucun élément pour le moment."));
+  items.forEach((x) => ul.append(el("li", {},
+    el("span", {}, x.nom, x.sous ? el("small", { style: "display:block;color:#5A6672" }, x.sous) : ""),
+    el("span", { className: "actions" },
+      el("button", { className: "btn clair petit", onclick: async () => {
+        const nom = prompt("Nouveau nom :", x.nom); if (!nom || !nom.trim()) return;
+        const desc = prompt("Description (facultative) :", x.description || ""); if (desc === null) return;
+        if (!alerteErreur((await db.from(table).update({ nom: nom.trim(), description: desc.trim() || null }).eq("id", x.id)).error)) charger();
+      } }, "Modifier"),
+      el("button", { className: "btn clair petit", onclick: async () => {
+        if (!confirm("Supprimer « " + x.nom + " » ? " + avertissement)) return;
+        if (!alerteErreur((await db.from(table).delete().eq("id", x.id)).error)) charger();
+      } }, "Supprimer")))));
+  const nom = el("input", { placeholder: "Nom", ariaLabel: "Nom", required: true });
+  const desc = el("input", { placeholder: "Description (facultative)", ariaLabel: "Description" });
+  const selects = parents.map((p) => {
+    const s = el("select", { ariaLabel: p.label, required: true }, el("option", { value: "" }, p.label + "..."));
+    p.options.forEach((o) => s.append(el("option", { value: o.id }, o.nom)));
+    return s;
+  });
+  const form = el("form", { className: "ajout" }, nom, desc, ...selects, el("button", { className: "btn", type: "submit" }, "Ajouter"));
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const ligne = { nom: nom.value.trim(), description: desc.value.trim() || null };
+    parents.forEach((p, i) => (ligne[p.cle] = Number(selects[i].value)));
+    if (!alerteErreur((await db.from(table).insert(ligne)).error)) charger();
+  };
+  return el("section", { className: "carte", style: "margin-top:16px" }, el("h2", {}, titre + " (" + items.length + ")"), ul, form);
+}
+
+async function charger() {
+  const r = await Promise.all([["faculte", "nom"], ["departement", "nom"], ["niveau", "ordre"], ["specialite", "nom"]].map(([t, o]) => db.from(t).select("*").order(o)));
+  const ko = r.find((x) => x.error);
+  if (ko) { $("zone").textContent = "Erreur : " + ko.error.message; return; }
+  [F, D, N, S] = r.map((x) => x.data);
+  const dep = D.map((d) => ({ id: d.id, nom: d.nom + " · " + nomDe(F, d.faculte_id) }));
+  const zone = $("zone"); zone.textContent = "";
+  zone.append(
+    section("Facultés", "faculte", F.map((f) => ({ ...f, sous: D.filter((d) => d.faculte_id === f.id).length + " département(s)" })), [],
+      "Ses départements seront supprimés aussi, et les modules rattachés perdront leur place dans le catalogue."),
+    section("Départements", "departement", D.map((d) => ({ ...d, sous: nomDe(F, d.faculte_id) })), [{ cle: "faculte_id", label: "Faculté", options: F }],
+      "Ses spécialités seront supprimées aussi, et les modules rattachés perdront leur place dans le catalogue."),
+    section("Spécialités", "specialite", S.map((s) => ({ ...s, sous: nomDe(D, s.departement_id) + " · " + nomDe(N, s.niveau_id) })),
+      [{ cle: "departement_id", label: "Département", options: dep }, { cle: "niveau_id", label: "Niveau", options: N }],
+      "Les modules rattachés ne seront plus classés dans une spécialité."));
+}
+(async () => { const moi = await initAdm("admin-structure"); if (moi) charger(); })();
+</script></body></html>

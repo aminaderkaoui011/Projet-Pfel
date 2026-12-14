@@ -1,0 +1,193 @@
+
+:root {
+  --fond: #F4F6F8;
+  --texte: #1B2430;
+  --gris: #5A6672;
+  --vert-fonce: #123B44;
+  --vert: #1F6F78;
+  --clair: #CFE3E6;
+  --bordure: #DDE3E8;
+  --pastille-fond: #E3F1F2;
+  --pastille-texte: #14585F;
+  --alerte-fond: #FFF1DB;
+  --alerte-texte: #7A4B00;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: 'Poppins', sans-serif;
+  color: var(--texte);
+  background: var(--fond);
+}
+
+/* --- Mise en page : menu à gauche + contenu à droite --- */
+.app { display: flex; min-height: 100vh; }
+
+.menu {
+  width: 220px;
+  background: var(--vert-fonce);
+  color: #fff;
+  padding: 20px 14px;
+  display: flex;
+  flex-direction: column;
+}
+.menu .logo { font-size: 18px; font-weight: 700; margin: 0 0 24px 12px; }
+.menu a {
+  display: block;
+  padding: 9px 12px;
+  margin-bottom: 2px;
+  border-radius: 6px;
+  color: var(--clair);
+  font-size: 14px;
+  text-decoration: none;
+}
+.menu a:hover { background: rgba(255, 255, 255, 0.08); }
+.menu a[aria-current="page"] { background: var(--vert); color: #fff; }
+.menu .profil { margin-top: auto; padding: 12px; font-size: 13px; color: var(--clair); }
+.menu .profil a { display: inline; padding: 0; text-decoration: underline; }
+
+.contenu { flex: 1; min-width: 0; padding: 28px 32px; }
+.contenu h1 { font-size: 22px; margin: 0 0 4px; }
+.sous-titre { color: var(--gris); font-size: 13px; margin: 0; }
+
+/* --- Cartes --- */
+.carte {
+  background: #fff;
+  border: 1px solid var(--bordure);
+  border-radius: 10px;
+  padding: 16px;
+}
+.carte h2 { font-size: 15px; margin: 0 0 10px; }
+
+.grille-cours {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  margin: 18px 0;
+}
+.carte-cours h2 { margin-bottom: 4px; }
+.carte-cours .enseignant { color: var(--gris); font-size: 13px; }
+.carte-cours .etat { margin: 10px 0 0; }
+
+.deux-colonnes { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+/* --- Listes (devoirs, notes) --- */
+.liste { list-style: none; margin: 0; padding: 0; }
+.liste li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid #EEF1F4;
+  font-size: 14px;
+}
+.liste li:last-child { border-bottom: 0; }
+
+/* --- Pastilles --- */
+.pastille {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: var(--pastille-fond);
+  color: var(--pastille-texte);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.pastille.attente { background: var(--alerte-fond); color: var(--alerte-texte); }
+
+/* --- Petits écrans : le menu passe en haut --- */
+@media (max-width: 800px) {
+  .app { flex-direction: column; }
+  .menu { width: 100%; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px; padding: 12px; }
+  .menu .logo { margin: 0 12px 0 0; }
+  .menu a { margin: 0; }
+  .menu .profil { margin: 0; width: 100%; }
+  .contenu { padding: 20px 16px; }
+  .deux-colonnes { grid-template-columns: 1fr; }
+}
+
+
+/* =====================================================================
+   AJOUTS : menu complet, formulaires, tableaux, messagerie
+   ===================================================================== */
+.menu .utilisateur { margin-top: auto; padding: 12px 12px 4px; font-size: 13px; color: var(--clair); }
+.menu a.deconnexion { margin-top: 4px; border: 1px solid rgba(255, 255, 255, 0.25); text-align: center; }
+
+.cache { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--vert); outline-offset: 2px; }
+
+.contenu > .carte, .contenu > .deux-colonnes { margin-top: 16px; }
+
+/* --- Boutons --- */
+.btn {
+  display: inline-block;
+  padding: 8px 14px;
+  border: 1px solid var(--vert);
+  border-radius: 6px;
+  background: var(--vert);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.btn:hover { background: var(--vert-fonce); border-color: var(--vert-fonce); }
+.btn.clair { background: #fff; color: var(--texte); border-color: #C5CED6; }
+.btn.clair:hover { background: var(--fond); }
+
+/* --- Formulaires et filtres --- */
+.formulaire { max-width: 420px; }
+.formulaire label { display: block; font-size: 13px; color: var(--gris); }
+.formulaire input, .formulaire textarea, .formulaire select,
+.filtres input, .filtres select {
+  width: 100%;
+  padding: 9px;
+  border: 1px solid #C5CED6;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 14px;
+  background: #fff;
+}
+.formulaire input, .formulaire textarea, .formulaire select { margin: 4px 0 12px; }
+.formulaire input:disabled { background: var(--fond); color: var(--gris); }
+.filtres { display: flex; gap: 12px; margin: 18px 0; }
+.filtres input { flex: 2; }
+.filtres select { flex: 1; }
+
+/* --- Cartes de cours --- */
+.description { font-size: 13px; color: var(--gris); margin: 8px 0 12px; }
+.carte-cours .action { margin: 12px 0 0; font-size: 13px; color: var(--gris); }
+
+/* --- Tableaux --- */
+.defile { overflow-x: auto; }
+.tableau { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tableau th { text-align: left; font-size: 13px; font-weight: 600; color: var(--gris); padding: 8px; border-bottom: 1px solid var(--bordure); }
+.tableau td { padding: 10px 8px; border-bottom: 1px solid #EEF1F4; }
+.tableau tr:last-child td { border-bottom: 0; }
+.pastille.neutre { background: #EEF1F4; color: #3A4651; }
+
+/* --- Statistiques --- */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin: 18px 0 0; }
+.stat span { font-size: 13px; color: var(--gris); }
+.stat strong { display: block; font-size: 26px; margin-top: 4px; }
+
+/* --- Messagerie (forum par cours) --- */
+.messagerie { display: grid; grid-template-columns: 240px 1fr; gap: 16px; margin-top: 18px; }
+.liste-forums a { display: block; padding: 8px 10px; border-radius: 6px; color: inherit; text-decoration: none; font-size: 14px; }
+.liste-forums a:hover { background: var(--fond); }
+.liste-forums a[aria-current="true"] { background: var(--pastille-fond); color: var(--pastille-texte); font-weight: 600; }
+.liste-forums li { padding: 0; border: 0; }
+.message { padding: 10px 0; border-bottom: 1px solid #EEF1F4; }
+.message p { margin: 0 0 4px; font-size: 14px; }
+.message .date { margin-left: 8px; color: var(--gris); font-size: 12px; }
+.fil { margin-bottom: 16px; }
+
+@media (max-width: 800px) {
+  .menu .utilisateur { margin: 0; padding: 0 8px; }
+  .menu a.deconnexion { margin: 0; }
+  .filtres { flex-direction: column; }
+  .messagerie { grid-template-columns: 1fr; }
+}

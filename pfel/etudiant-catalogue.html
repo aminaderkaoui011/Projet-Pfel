@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>eLearn : Catalogue des cours</title>
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <style>
+    .fil-ariane { font-size: 13px; color: #5A6672; margin: 0 0 18px; }
+    .fil-ariane a { color: #14585F; }
+    .fil-ariane .sep { margin: 0 6px; }
+    .tuiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+    .tuile { display: block; background: #fff; border: 1px solid #DDE3E8; border-radius: 10px; padding: 16px; color: inherit; text-decoration: none; }
+    .tuile:hover { border-color: #1F6F78; box-shadow: 0 2px 8px rgba(18,59,68,.12); }
+    .tuile strong { display: block; font-size: 16px; margin-bottom: 4px; }
+    .tuile span { font-size: 13px; color: #5A6672; }
+    .vide { color: #5A6672; font-size: 14px; }
+    .module dl { display: grid; grid-template-columns: 170px 1fr; gap: 8px 12px; margin: 14px 0; font-size: 14px; }
+    .module dt { color: #5A6672; }
+    .module dd { margin: 0; }
+    .chapitres { padding-left: 20px; }
+    .chapitres li { padding: 6px 0; border-bottom: 1px solid #EEF1F4; font-size: 14px; }
+    .chapitres small { display: block; color: #5A6672; }
+  </style>
+</head>
+<body>
+  <div class="app">
+
+    <nav class="menu" aria-label="Navigation principale">
+      <div class="logo">eLearn</div>
+      <a href="etudiant.html">Tableau de bord</a>
+      <a href="etudiant-catalogue.html" aria-current="page">Catalogue des cours</a>
+      <a href="etudiant-cours.html">Mes cours</a>
+      <a href="etudiant-devoirs.html">Devoirs &amp; quiz</a>
+      <a href="etudiant-notes.html">Mes notes</a>
+      <a href="etudiant-messages.html">Messages</a>
+      <a href="etudiant-profil.html">Mon profil</a>
+      <div class="utilisateur"><span id="profil-nom"></span></div>
+      <a class="deconnexion" href="index.html">Déconnexion</a>
+    </nav>
+
+    <main class="contenu">
+      <h1>Catalogue des cours</h1>
+      <p class="sous-titre">Faculté, département, niveau, année, semestre, puis module.</p>
+      <nav class="fil-ariane" id="fil" aria-label="Fil d'Ariane"></nav>
+      <div id="vue">Chargement...</div>
+    </main>
+
+  </div>
+
+  <script>
+    // Adresses : #f/F  #d/D  #n/D/N  #p/D/N/P  #a/D/A[/P]  #s/D/S[/P]  #m/M
+    const H = { fac: [], dep: [], niv: [], spe: [], ann: [], sem: [] };
+    const trouver = (l, id) => l.find((x) => String(x.id) === String(id));
+    const vue = $("vue");
+    let moi = null, insc = {};
+
+    function fil(etapes) {
+      const nav = $("fil");
+      nav.textContent = "";
+      const tout = [["Facultés", "#"], ...etapes];
+      tout.forEach(([lib, lien], i) => {
+        if (i > 0) nav.append(el("span", { className: "sep" }, "›"));
+        nav.append(i < tout.length - 1 ? el("a", { href: lien }, lib) : el("strong", {}, lib));
+      });
+    }
+
+    function tuiles(elements, vide) {
+      vue.textContent = "";
+      if (!elements.length) { vue.append(el("p", { className: "vide" }, vide)); return; }
+      const g = el("div", { className: "tuiles" });
+      elements.forEach(([t, s, l]) => g.append(el("a", { className: "tuile", href: l }, el("strong", {}, t), el("span", {}, s || ""))));
+      vue.append(g);
+    }
+
+    function introuvable() {
+      fil([]);
+      vue.textContent = "";
+      vue.append(el("p", { className: "vide" }, "Élément introuvable. "), el("a", { href: "#" }, "Retour au catalogue"));
+    }
+
+    function chemin({ d, n, p, a, s }) {
+      const e = [];
+      if (d) {
+        const f = trouver(H.fac, d.faculte_id);
+        e.push([f ? f.nom : "Faculté", "#f/" + d.faculte_id], [d.nom, "#d/" + d.id]);
+      }
+      if (d && n) e.push([n.nom, "#n/" + d.id + "/" + n.id]);
+      if (d && n && p) e.push([p.nom, "#p/" + d.id + "/" + n.id + "/" + p.id]);
+      const suf = p ? "/" + p.id : "";
+      if (d && a) e.push([a.nom, "#a/" + d.id + "/" + a.id + suf]);
+      if (d && s) e.push([s.nom, "#s/" + d.id + "/" + s.id + suf]);
+      return e;
+    }
+
+    function vueFacultes() {
+      fil([]);
+      tuiles(H.fac.map((f) => [f.nom, f.description, "#f/" + f.id]), "Aucune faculté pour le moment.");
+    }
+
+    function vueDepartements(idF) {
+      const f = trouver(H.fac, idF);
+      if (!f) return introuvable();
+      fil([[f.nom, "#f/" + f.id]]);
+      tuiles(H.dep.filter((d) => d.faculte_id === f.id).map((d) => [d.nom, d.description, "#d/" + d.id]), "Aucun département dans cette faculté.");
+    }
+
+    function vueNiveaux(idD) {
+      const d = trouver(H.dep, idD);
+      if (!d) return introuvable();
+      fil(chemin({ d }));
+      tuiles(H.niv.map((n) => [n.nom, "", "#n/" + d.id + "/" + n.id]), "Aucun niveau.");
+    }
+
+    function vueNiveau(idD, idN) {
+      const d = trouver(H.dep, idD), n = trouver(H.niv, idN);
+      if (!d || !n) return introuvable();
+      const specs = H.spe.filter((p) => p.departement_id === d.id && p.niveau_id === n.id);
+      if (!specs.length) return vueAnnees(idD, idN, null);
+      fil(chemin({ d, n }));
+      tuiles(specs.map((p) => [p.nom, p.description || "Spécialité", "#p/" + d.id + "/" + n.id + "/" + p.id]), "Aucune spécialité.");
+    }
+
+    function vueAnnees(idD, idN, idP) {
+      const d = trouver(H.dep, idD), n = trouver(H.niv, idN);
+      const p = idP ? trouver(H.spe, idP) : null;
+      if (!d || !n || (idP && !p)) return introuvable();
+      fil(chemin({ d, n, p }));
+      const suf = p ? "/" + p.id : "";
+      tuiles(H.ann.filter((a) => a.niveau_id === n.id).map((a) => [a.nom, p ? p.nom : n.nom, "#a/" + d.id + "/" + a.id + suf]), "Aucune année pour ce niveau.");
+    }
+
+    function vueSemestres(idD, idA, idP) {
+      const d = trouver(H.dep, idD), a = trouver(H.ann, idA);
+      const n = a && trouver(H.niv, a.niveau_id);
+      const p = idP ? trouver(H.spe, idP) : null;
+      if (!d || !a || !n || (idP && !p)) return introuvable();
+      fil(chemin({ d, n, p, a }));
+      const suf = p ? "/" + p.id : "";
+      tuiles(H.sem.filter((s) => s.annee_id === a.id).map((s) => [s.nom, a.nom, "#s/" + d.id + "/" + s.id + suf]), "Aucun semestre pour cette année.");
+    }
+
+    async function vueModules(idD, idS, idP) {
+      const d = trouver(H.dep, idD), s = trouver(H.sem, idS);
+      const a = s && trouver(H.ann, s.annee_id);
+      const n = a && trouver(H.niv, a.niveau_id);
+      const p = idP ? trouver(H.spe, idP) : null;
+      if (!d || !s || !a || !n || (idP && !p)) return introuvable();
+      fil(chemin({ d, n, p, a, s }));
+      vue.textContent = "Chargement...";
+      let q = db.from("cours_catalogue").select("*").eq("departement_id", d.id).eq("semestre_id", s.id).order("titre");
+      if (p) q = q.eq("specialite_id", p.id);
+      const { data, error } = await q;
+      if (error) { vue.textContent = "Impossible de charger les modules."; return; }
+      tuiles(data.map((m) => [
+        m.titre,
+        "Pr. " + m.enseignant_prenom + " " + m.enseignant_nom + (m.annee_universitaire ? " · " + m.annee_universitaire : "") + (insc[m.id] === "acceptee" ? " · Inscrit" : ""),
+        "#m/" + m.id,
+      ]), "Aucun module publié pour ce semestre.");
+    }
+
+    async function sinscrire(idM) {
+      const { error } = await db.from("inscription").insert({ etudiant_id: moi.id, cours_id: idM, statut: "acceptee" });
+      if (error) { alert("Inscription impossible : " + error.message); return; }
+      window.location.href = "etudiant-cours.html?id=" + idM;
+    }
+
+    async function vueModule(idM) {
+      vue.textContent = "Chargement...";
+      const [rm, rc] = await Promise.all([
+        db.from("cours_catalogue").select("*").eq("id", idM).maybeSingle(),
+        db.from("chapitre").select("id, titre, description, ordre").eq("cours_id", idM).order("ordre").order("id"),
+      ]);
+      const m = rm.data;
+      if (rm.error || !m) return introuvable();
+      const d = trouver(H.dep, m.departement_id), s = trouver(H.sem, m.semestre_id);
+      const a = s && trouver(H.ann, s.annee_id), n = a && trouver(H.niv, a.niveau_id);
+      const p = m.specialite_id ? trouver(H.spe, m.specialite_id) : null;
+      fil([...chemin({ d, n, p, a, s }), [m.titre, "#m/" + m.id]]);
+
+      const liste = el("ol", { className: "chapitres" });
+      (rc.data || []).forEach((c) => liste.append(el("li", {}, c.titre, c.description ? el("small", {}, c.description) : "")));
+
+      const st = insc[m.id];
+      const action = st === "acceptee" ? el("a", { className: "btn", href: "etudiant-cours.html?id=" + m.id }, "Ouvrir le cours")
+        : st === "refusee" ? el("span", { className: "pastille neutre" }, "Accès retiré par l'enseignant")
+        : el("button", { className: "btn", type: "button", onclick: () => sinscrire(m.id) }, "S'inscrire à ce module");
+
+      vue.textContent = "";
+      vue.append(el("article", { className: "carte module" },
+        el("h2", {}, m.titre),
+        m.description ? el("p", { className: "vide" }, m.description) : "",
+        el("dl", {},
+          el("dt", {}, "Enseignant"), el("dd", {}, m.enseignant_prenom + " " + m.enseignant_nom),
+          el("dt", {}, "Année universitaire"), el("dd", {}, m.annee_universitaire || "—")),
+        el("h3", {}, "Chapitres"),
+        (rc.data || []).length ? liste : el("p", { className: "vide" }, "Aucun chapitre pour le moment."),
+        el("p", { className: "action", style: "margin-top:16px" }, action)));
+    }
+
+    function route() {
+      const [type, a, b, c] = location.hash.slice(1).split("/");
+      if (type === "f") return vueDepartements(a);
+      if (type === "d") return vueNiveaux(a);
+      if (type === "n") return vueNiveau(a, b);
+      if (type === "p") return vueAnnees(a, b, c);
+      if (type === "a") return vueSemestres(a, b, c);
+      if (type === "s") return vueModules(a, b, c);
+      if (type === "m") return vueModule(a);
+      vueFacultes();
+    }
+
+    (async () => {
+      moi = await initPage("etudiant");
+      if (!moi) return;
+      const r = await Promise.all([
+        db.from("faculte").select("*").order("nom"),
+        db.from("departement").select("*").order("nom"),
+        db.from("niveau").select("*").order("ordre"),
+        db.from("specialite").select("*").order("nom"),
+        db.from("annee").select("*").order("ordre"),
+        db.from("semestre").select("*").order("ordre"),
+        db.from("inscription").select("cours_id, statut").eq("etudiant_id", moi.id),
+      ]);
+      if (r.slice(0, 6).some((x) => x.error)) { vue.textContent = "Impossible de charger le catalogue."; return; }
+      [H.fac, H.dep, H.niv, H.spe, H.ann, H.sem] = r.slice(0, 6).map((x) => x.data);
+      (r[6].data || []).forEach((i) => (insc[i.cours_id] = i.statut));
+      window.addEventListener("hashchange", route);
+      route();
+    })();
+  </script>
+</body>
+</html>

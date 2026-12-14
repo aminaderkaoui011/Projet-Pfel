@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>eLearn : Devoirs &amp; quiz</title>
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <style>
+    dialog { border: 0; border-radius: 14px; padding: 0; width: 92%; max-width: 580px; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+    dialog::backdrop { background: rgba(18, 59, 68, .55); }
+    .dlg { position: relative; padding: 24px; max-height: 85vh; overflow-y: auto; }
+    .dlg h2 { margin: 0 0 4px; font-size: 19px; padding-right: 28px; }
+    .dlg .meta { color: #5A6672; font-size: 13px; margin: 0 0 14px; }
+    .dlg .fermer { position: absolute; top: 10px; right: 14px; background: none; border: 0; font-size: 26px; line-height: 1; cursor: pointer; color: #5A6672; }
+    .dlg .info { background: #F4F6F8; border-radius: 8px; padding: 10px 12px; font-size: 14px; margin: 10px 0; }
+    .dlg .msg { font-size: 13px; min-height: 18px; margin: 10px 0 0; color: #7A2E1F; }
+    .dlg .msg.ok { color: #14585F; }
+    .question { border: 1px solid #DDE3E8; border-radius: 10px; padding: 10px 14px 6px; margin: 0 0 12px; }
+    .question legend { font-weight: 600; font-size: 14px; padding: 0 6px; }
+    .question label { display: flex; gap: 8px; align-items: center; padding: 4px 0; font-size: 14px; cursor: pointer; }
+    .question input { width: auto; margin: 0; }
+    .minuteur { float: right; margin-right: 26px; font-weight: 700; color: #7A4B00; background: #FFF1DB; border-radius: 10px; padding: 2px 10px; font-size: 13px; }
+    .score { font-size: 22px; font-weight: 700; text-align: center; margin: 18px 0; color: #123B44; }
+  </style>
+</head>
+<body>
+  <div class="app">
+
+    <nav class="menu" aria-label="Navigation principale">
+      <div class="logo">eLearn</div>
+      <a href="etudiant.html">Tableau de bord</a>
+      <a href="etudiant-catalogue.html">Catalogue des cours</a>
+      <a href="etudiant-cours.html">Mes cours</a>
+      <a href="etudiant-devoirs.html" aria-current="page">Devoirs &amp; quiz</a>
+      <a href="etudiant-notes.html">Mes notes</a>
+      <a href="etudiant-messages.html">Messages</a>
+      <a href="etudiant-profil.html">Mon profil</a>
+      <div class="utilisateur"><span id="profil-nom"></span></div>
+      <a class="deconnexion" href="index.html">Déconnexion</a>
+    </nav>
+
+    <main class="contenu">
+      <h1>Devoirs &amp; quiz</h1>
+      <p class="sous-titre">Travaux à rendre et quiz à passer</p>
+
+      <section class="carte">
+        <h2>Devoirs</h2>
+        <div class="defile">
+          <table class="tableau" id="table-devoirs">
+            <thead>
+              <tr><th scope="col">Devoir</th><th scope="col">Cours</th><th scope="col">Date limite</th><th scope="col">État</th><th scope="col">Action</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="carte">
+        <h2>Quiz</h2>
+        <div class="defile">
+          <table class="tableau" id="table-quiz">
+            <thead>
+              <tr><th scope="col">Quiz</th><th scope="col">Cours</th><th scope="col">Durée</th><th scope="col">État</th><th scope="col">Action</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+  </div>
+
+  <!-- Détail d'un devoir : consigne, dépôt, note -->
+  <dialog id="dlg-devoir">
+    <div class="dlg">
+      <button class="fermer" type="button" aria-label="Fermer" onclick="$('dlg-devoir').close()">&times;</button>
+      <div id="contenu-devoir"></div>
+    </div>
+  </dialog>
+
+  <!-- Passage d'un quiz -->
+  <dialog id="dlg-quiz">
+    <div class="dlg">
+      <button class="fermer" type="button" aria-label="Fermer" onclick="$('dlg-quiz').close()">&times;</button>
+      <div id="contenu-quiz"></div>
+    </div>
+  </dialog>
+
+  <script>
+    let moi = null, ids = [], minuteur = null;
+
+    // Ouvre un fichier du stockage privé dans un nouvel onglet
+    async function ouvrirFichier(chemin, bucket) {
+      const w = window.open("", "_blank");
+      let url = chemin;
+      if (!/^https?:/.test(url)) {
+        const { data, error } = await db.storage.from(bucket).createSignedUrl(url, 3600);
+        if (error) { if (w) w.close(); alert("Fichier inaccessible : " + error.message); return; }
+        url = data.signedUrl;
+      }
+      if (w) w.location = url; else window.location = url;
+    }
+    const nomFichier = (chemin) => chemin.split("/").pop().replace(/^\d+-/, "");
+    const lien = (texte, chemin, bucket) =>
+      el("a", { href: "#", onclick: (e) => { e.preventDefault(); ouvrirFichier(chemin, bucket); } }, texte);
+
+    // ---------------- DEVOIRS ----------------
+    function etatDevoir(d, r) {
+      const ouvert = new Date() <= new Date(d.date_limite);
+      if (r && r.note !== null) return ["pastille", "Noté", "Voir", "btn clair"];
+      if (r) return ["pastille neutre", "Rendu", ouvert ? "Modifier" : "Voir", "btn clair"];
+      if (ouvert) return ["pastille attente", "À rendre", "Déposer", "btn"];
+      return ["pastille neutre", "Dépassé", "Voir", "btn clair"];
+    }
+
+    async function chargerDevoirs() {
+      const tb = $("table-devoirs").tBodies[0];
+      tb.textContent = "";
+      if (!ids.length) { tb.append(el("tr", {}, el("td", { colSpan: 5 }, "Vous n'êtes inscrit à aucun cours."))); return; }
+      const [rd, rr] = await Promise.all([
+        db.from("devoir").select("id, titre, consigne, date_limite, fichier_sujet, cours(titre)").in("cours_id", ids).order("date_limite", { ascending: false }),
+        db.from("remise").select("id, fichier, date_remise, note, commentaire, devoir_id").eq("etudiant_id", moi.id),
+      ]);
+      if (rd.error) { tb.append(el("tr", {}, el("td", { colSpan: 5 }, "Erreur : " + rd.error.message))); return; }
+      const remises = {};
+      (rr.data || []).forEach((r) => (remises[r.devoir_id] = r));
+      rd.data.forEach((d) => {
+        const r = remises[d.id] || null;
+        const [classe, etat, libelle, boutonClasse] = etatDevoir(d, r);
+        tb.append(el("tr", {},
+          el("td", {}, d.titre), el("td", {}, d.cours ? d.cours.titre : ""), el("td", {}, dateFr(d.date_limite)),
+          el("td", {}, el("span", { className: classe }, etat)),
+          el("td", {}, el("button", { className: boutonClasse, type: "button", onclick: () => detail(d, r) }, libelle))));
+      });
+      if (!rd.data.length) tb.append(el("tr", {}, el("td", { colSpan: 5 }, "Aucun devoir pour le moment.")));
+    }
+
+    function detail(d, r) {
+      const ouvert = new Date() <= new Date(d.date_limite);
+      const zone = $("contenu-devoir");
+      zone.textContent = "";
+      zone.append(el("h2", {}, d.titre),
+        el("p", { className: "meta" }, (d.cours ? d.cours.titre + " · " : "") + "Date limite : " + dateFr(d.date_limite)));
+      if (d.consigne) zone.append(el("p", {}, d.consigne));
+      if (d.fichier_sujet) zone.append(el("p", {}, lien("Télécharger le sujet", d.fichier_sujet, "ressources")));
+      if (r) zone.append(el("div", { className: "info" }, "Votre dépôt : ", lien(nomFichier(r.fichier), r.fichier, "remises"),
+        el("br"), "Rendu le " + dateFr(r.date_remise)));
+      if (r && r.note !== null) {
+        zone.append(el("div", { className: "info" }, el("strong", {}, "Note : " + r.note + "/20"),
+          r.commentaire ? el("p", { style: "margin:6px 0 0" }, r.commentaire) : ""));
+      }
+
+      if ((!r || r.note === null) && ouvert) {
+        const fichier = el("input", { id: "fichier-remise", type: "file", required: true });
+        const msg = el("p", { className: "msg", role: "status" });
+        const bouton = el("button", { className: "btn", type: "submit" }, r ? "Remplacer mon fichier" : "Déposer");
+        const form = el("form", { className: "formulaire", style: "max-width:none" },
+          el("label", { htmlFor: "fichier-remise" }, r ? "Nouveau fichier (remplace le précédent)" : "Votre fichier"),
+          fichier, bouton, msg);
+        form.onsubmit = async (e) => {
+          e.preventDefault();
+          const f = fichier.files[0];
+          if (!f) return;
+          if (f.size > 20 * 1024 * 1024) { msg.textContent = "Fichier trop volumineux (20 Mo maximum)."; return; }
+          bouton.disabled = true; msg.className = "msg"; msg.textContent = "Envoi en cours...";
+          const chemin = d.id + "/" + moi.id + "/" + Date.now() + "-" + f.name.replace(/[^\w.\-]/g, "_");
+          const { error: eu } = await db.storage.from("remises").upload(chemin, f);
+          if (eu) { msg.textContent = "Envoi impossible : " + eu.message; bouton.disabled = false; return; }
+          const res = r
+            ? await db.from("remise").update({ fichier: chemin, date_remise: new Date().toISOString() }).eq("id", r.id).select()
+            : await db.from("remise").insert({ fichier: chemin, devoir_id: d.id, etudiant_id: moi.id }).select();
+          if (res.error || !res.data || !res.data.length) {
+            await db.storage.from("remises").remove([chemin]);
+            msg.textContent = "Dépôt refusé" + (res.error ? " : " + res.error.message : " (date limite dépassée ?).");
+            bouton.disabled = false;
+            return;
+          }
+          if (r && r.fichier) await db.storage.from("remises").remove([r.fichier]);
+          $("dlg-devoir").close();
+          chargerDevoirs();
+        };
+        zone.append(form);
+      } else if (!r && !ouvert) {
+        zone.append(el("p", { className: "meta" }, "La date limite est dépassée : le dépôt n'est plus possible."));
+      }
+      $("dlg-devoir").showModal();
+    }
+
+    // ---------------- QUIZ ----------------
+    async function chargerQuiz() {
+      const tb = $("table-quiz").tBodies[0];
+      tb.textContent = "";
+      if (!ids.length) { tb.append(el("tr", {}, el("td", { colSpan: 5 }, "Vous n'êtes inscrit à aucun cours."))); return; }
+      const [rq, rt] = await Promise.all([
+        db.from("quiz").select("id, titre, duree, tentatives_max, cours(titre)").in("cours_id", ids).order("id", { ascending: false }),
+        db.from("tentative").select("quiz_id, score, total").eq("etudiant_id", moi.id),
+      ]);
+      if (rq.error) { tb.append(el("tr", {}, el("td", { colSpan: 5 }, "Erreur : " + rq.error.message))); return; }
+      rq.data.forEach((q) => {
+        const essais = (rt.data || []).filter((t) => t.quiz_id === q.id);
+        const reste = essais.length < q.tentatives_max;
+        const meilleur = essais.reduce((m, t) => (m === null || Number(t.score) > Number(m.score) ? t : m), null);
+        const resultat = meilleur ? meilleur.score + (meilleur.total ? "/" + meilleur.total : "") : "";
+        const etat = !essais.length
+          ? el("span", { className: "pastille attente" }, "Disponible")
+          : el("span", { className: "pastille neutre" }, "Passé : " + resultat);
+        const action = reste
+          ? el("button", { className: "btn", type: "button", onclick: () => commencerQuiz(q) }, essais.length ? "Recommencer" : "Commencer")
+          : el("span", {}, "—");
+        tb.append(el("tr", {}, el("td", {}, q.titre), el("td", {}, q.cours ? q.cours.titre : ""),
+          el("td", {}, q.duree ? q.duree + " min" : "—"), el("td", {}, etat), el("td", {}, action)));
+      });
+      if (!rq.data.length) tb.append(el("tr", {}, el("td", { colSpan: 5 }, "Aucun quiz pour le moment.")));
+    }
+
+    async function commencerQuiz(q) {
+      const { data: qs, error } = await db.from("question_sans_reponse").select("id, enonce, choix").eq("quiz_id", q.id).order("id");
+      if (error) { alert("Erreur : " + error.message); return; }
+      if (!qs.length) { alert("Ce quiz ne contient pas encore de questions."); return; }
+
+      const zone = $("contenu-quiz");
+      zone.textContent = "";
+      const chrono = el("span", { className: "minuteur", hidden: !q.duree });
+      zone.append(chrono, el("h2", {}, q.titre),
+        el("p", { className: "meta" }, (q.cours ? q.cours.titre + " · " : "") + qs.length + " question(s)" +
+          (q.tentatives_max === 1 ? " · une seule tentative" : "")));
+
+      const form = el("form", {});
+      qs.forEach((x, i) => {
+        const fs = el("fieldset", { className: "question" }, el("legend", {}, (i + 1) + ". " + x.enonce));
+        (Array.isArray(x.choix) ? x.choix : []).forEach((c) =>
+          fs.append(el("label", {}, el("input", { type: "radio", name: "q" + x.id, value: c }), c)));
+        form.append(fs);
+      });
+      const msg = el("p", { className: "msg", role: "status" });
+      const bouton = el("button", { className: "btn", type: "submit" }, "Envoyer mes réponses");
+      form.append(bouton, msg);
+      zone.append(form);
+
+      let envoye = false;
+      const envoyer = async (auto) => {
+        if (envoye) return;
+        const reponses = {};
+        qs.forEach((x) => {
+          const c = form.querySelector('input[name="q' + x.id + '"]:checked');
+          if (c) reponses[x.id] = c.value;
+        });
+        if (!auto && Object.keys(reponses).length < qs.length &&
+            !confirm("Certaines questions n'ont pas de réponse. Envoyer quand même ?")) return;
+        envoye = true; clearInterval(minuteur); bouton.disabled = true;
+        const { data, error: er } = await db.rpc("soumettre_quiz", { p_quiz: q.id, p_reponses: reponses });
+        if (er) { envoye = false; bouton.disabled = false; msg.textContent = "Erreur : " + er.message; return; }
+        zone.textContent = "";
+        zone.append(el("h2", {}, q.titre), el("p", { className: "score" }, "Votre score : " + data + " / " + qs.length),
+          el("button", { className: "btn", type: "button", onclick: () => $("dlg-quiz").close() }, "Fermer"));
+      };
+      form.onsubmit = (e) => { e.preventDefault(); envoyer(false); };
+
+      if (q.duree) {
+        const fin = Date.now() + q.duree * 60000;
+        const maj = () => {
+          const reste = Math.max(0, Math.round((fin - Date.now()) / 1000));
+          chrono.textContent = String(Math.floor(reste / 60)).padStart(2, "0") + ":" + String(reste % 60).padStart(2, "0");
+          if (reste === 0) envoyer(true);
+        };
+        maj();
+        minuteur = setInterval(maj, 1000);
+      }
+      $("dlg-quiz").showModal();
+    }
+    $("dlg-quiz").addEventListener("close", () => { clearInterval(minuteur); chargerQuiz(); });
+
+    (async () => {
+      moi = await initPage("etudiant");
+      if (!moi) return;
+      const { data } = await db.from("inscription").select("cours_id").eq("etudiant_id", moi.id).eq("statut", "acceptee");
+      ids = (data || []).map((i) => i.cours_id);
+      chargerDevoirs();
+      chargerQuiz();
+    })();
+  </script>
+</body>
+</html>

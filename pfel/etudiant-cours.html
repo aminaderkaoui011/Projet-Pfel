@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>eLearn : Mes cours</title>
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <style>
+    .retour { display: inline-block; margin-bottom: 10px; font-size: 14px; color: #14585F; text-decoration: none; }
+    .retour:hover { text-decoration: underline; }
+    #corps > .carte, #corps > .deux-colonnes, #corps > .action { margin-top: 16px; }
+    .chapitre { padding: 14px 0; border-bottom: 1px solid #EEF1F4; }
+    .chapitre:last-child { border-bottom: 0; }
+    .chapitre h3 { margin: 0 0 2px; font-size: 16px; }
+    .chapitre .description { margin: 2px 0 8px; }
+    .ressources { list-style: none; margin: 6px 0 0; padding: 0; }
+    .ressources li { padding: 5px 0; font-size: 14px; }
+    .ressources a { color: #14585F; }
+  </style>
+</head>
+<body>
+  <div class="app">
+
+    <nav class="menu" aria-label="Navigation principale">
+      <div class="logo">eLearn</div>
+      <a href="etudiant.html">Tableau de bord</a>
+      <a href="etudiant-catalogue.html">Catalogue des cours</a>
+      <a href="etudiant-cours.html" aria-current="page">Mes cours</a>
+      <a href="etudiant-devoirs.html">Devoirs &amp; quiz</a>
+      <a href="etudiant-notes.html">Mes notes</a>
+      <a href="etudiant-messages.html">Messages</a>
+      <a href="etudiant-profil.html">Mon profil</a>
+      <div class="utilisateur"><span id="profil-nom"></span></div>
+      <a class="deconnexion" href="index.html">Déconnexion</a>
+    </nav>
+
+    <main class="contenu">
+
+      <!-- Vue 1 : la liste de mes cours (etudiant-cours.html) -->
+      <div id="vue-liste" hidden>
+        <h1>Mes cours</h1>
+        <p class="sous-titre">Les cours auxquels vous êtes inscrit(e)</p>
+        <section class="grille-cours" id="mes-cours" aria-label="Mes cours">Chargement...</section>
+      </div>
+
+      <!-- Vue 2 : le contenu d'un cours (etudiant-cours.html?id=12) -->
+      <div id="vue-cours" hidden>
+        <a class="retour" href="etudiant-cours.html">← Mes cours</a>
+        <h1 id="titre">Chargement...</h1>
+        <p class="sous-titre" id="infos"></p>
+        <div id="corps"></div>
+      </div>
+
+    </main>
+
+  </div>
+
+  <script>
+    const idCours = Number(new URLSearchParams(location.search).get("id")) || null;
+    let moi = null;
+
+    // ---------------- Vue 1 : liste ----------------
+    const ETAT = {
+      acceptee: ["pastille", "Inscrit"],
+      en_attente: ["pastille attente", "En attente"],
+      refusee: ["pastille neutre", "Exclu"],
+    };
+
+    async function liste() {
+      const zone = $("mes-cours");
+      const { data: ins, error } = await db.from("inscription")
+        .select("cours_id, statut").eq("etudiant_id", moi.id).order("date_inscription", { ascending: false });
+      zone.textContent = "";
+      if (error) { zone.textContent = "Impossible de charger vos cours."; return; }
+      if (!ins.length) {
+        zone.append(el("p", { className: "description" }, "Vous n'êtes inscrit à aucun cours. "),
+          el("a", { href: "etudiant-catalogue.html" }, "Parcourir le catalogue"));
+        return;
+      }
+      const { data: cours } = await db.from("cours_catalogue").select("*").in("id", ins.map((i) => i.cours_id));
+      ins.forEach((i) => {
+        const c = (cours || []).find((x) => x.id === i.cours_id);
+        if (!c) return;
+        const [classe, libelle] = ETAT[i.statut];
+        zone.append(el("article", { className: "carte carte-cours" },
+          el("h2", {}, c.titre),
+          el("span", { className: "enseignant" }, "Pr. " + c.enseignant_prenom + " " + c.enseignant_nom),
+          el("p", { className: "etat" }, el("span", { className: classe }, libelle)),
+          i.statut === "acceptee"
+            ? el("p", { className: "action" }, el("a", { className: "btn", href: "etudiant-cours.html?id=" + c.id }, "Ouvrir le cours"))
+            : ""));
+      });
+    }
+
+    // ---------------- Vue 2 : un cours ----------------
+    // Ouvre une ressource : lien externe, ou fichier du stockage privé (lien temporaire)
+    async function ouvrirRessource(r) {
+      if (/^https?:/.test(r.url_fichier)) { window.open(r.url_fichier, "_blank", "noopener"); return; }
+      const w = window.open("", "_blank");
+      const { data, error } = await db.storage.from("ressources").createSignedUrl(r.url_fichier, 3600);
+      if (error) { if (w) w.close(); alert("Fichier inaccessible : " + error.message); return; }
+      if (w) w.location = data.signedUrl; else window.location = data.signedUrl;
+    }
+
+    function itemRessource(r) {
+      return el("li", {},
+        el("a", { href: "#", onclick: (e) => { e.preventDefault(); ouvrirRessource(r); } }, r.titre),
+        " ", el("span", { className: "pastille neutre" }, r.type));
+    }
+
+    async function contenu(c) {
+      const corps = $("corps");
+      corps.textContent = "";
+      if (c.description) corps.append(el("p", { className: "description" }, c.description));
+
+      const [rch, rre, rd, rq] = await Promise.all([
+        db.from("chapitre").select("id, titre, description, ordre").eq("cours_id", idCours).order("ordre").order("id"),
+        db.from("ressource").select("id, titre, type, url_fichier, chapitre_id").eq("cours_id", idCours).order("id"),
+        db.from("devoir").select("id, titre, date_limite").eq("cours_id", idCours).order("date_limite"),
+        db.from("quiz").select("id, titre, duree").eq("cours_id", idCours).order("id"),
+      ]);
+      const chapitres = rch.data || [], ressources = rre.data || [];
+
+      const bloc = el("section", { className: "carte" }, el("h2", {}, "Contenu du cours"));
+      chapitres.forEach((ch, i) => {
+        const items = ressources.filter((r) => r.chapitre_id === ch.id);
+        bloc.append(el("div", { className: "chapitre" },
+          el("h3", {}, (i + 1) + ". " + ch.titre),
+          ch.description ? el("p", { className: "description" }, ch.description) : "",
+          items.length ? el("ul", { className: "ressources" }, ...items.map(itemRessource))
+                       : el("p", { className: "description" }, "Aucune ressource dans ce chapitre.")));
+      });
+      const libres = ressources.filter((r) => !chapitres.some((ch) => ch.id === r.chapitre_id));
+      if (libres.length) bloc.append(el("div", { className: "chapitre" },
+        el("h3", {}, chapitres.length ? "Autres ressources" : "Ressources"),
+        el("ul", { className: "ressources" }, ...libres.map(itemRessource))));
+      if (!chapitres.length && !libres.length) bloc.append(el("p", { className: "description" }, "Aucun contenu pour le moment."));
+      corps.append(bloc);
+
+      const ld = el("ul", { className: "liste" }), lq = el("ul", { className: "liste" });
+      (rd.data || []).forEach((d) => ld.append(el("li", {}, el("span", {}, d.titre), el("span", { className: "pastille attente" }, dateFr(d.date_limite)))));
+      (rq.data || []).forEach((q) => lq.append(el("li", {}, el("span", {}, q.titre), el("span", { className: "pastille neutre" }, q.duree ? q.duree + " min" : "Sans limite"))));
+      if (!ld.children.length) ld.append(el("li", {}, "Aucun devoir."));
+      if (!lq.children.length) lq.append(el("li", {}, "Aucun quiz."));
+      corps.append(el("div", { className: "deux-colonnes" },
+        el("section", { className: "carte" }, el("h2", {}, "Devoirs"), ld),
+        el("section", { className: "carte" }, el("h2", {}, "Quiz"), lq)),
+        el("p", { className: "action" }, el("a", { className: "btn", href: "etudiant-devoirs.html" }, "Déposer un devoir ou passer un quiz")));
+    }
+
+    async function cours() {
+      const [rc, ri] = await Promise.all([
+        db.from("cours_catalogue").select("*").eq("id", idCours).maybeSingle(),
+        db.from("inscription").select("statut").eq("cours_id", idCours).eq("etudiant_id", moi.id).maybeSingle(),
+      ]);
+      const c = rc.data;
+      if (!c) { $("titre").textContent = "Cours introuvable"; return; }
+      $("titre").textContent = c.titre;
+      $("infos").textContent = "Pr. " + c.enseignant_prenom + " " + c.enseignant_nom + (c.annee_universitaire ? " · " + c.annee_universitaire : "");
+
+      const statut = ri.data ? ri.data.statut : null;
+      if (statut === "acceptee") { contenu(c); return; }
+
+      const corps = $("corps");
+      if (statut === "refusee") {
+        corps.append(el("p", { className: "description" }, "Votre accès à ce cours a été retiré par l'enseignant."));
+        return;
+      }
+      corps.append(el("p", { className: "description" }, "Vous n'êtes pas inscrit à ce cours."),
+        el("button", { className: "btn", type: "button", onclick: async () => {
+          const { error } = await db.from("inscription").insert({ etudiant_id: moi.id, cours_id: idCours, statut: "acceptee" });
+          if (error) { alert("Inscription impossible : " + error.message); return; }
+          location.reload();
+        } }, "S'inscrire à ce cours"));
+    }
+
+    (async () => {
+      moi = await initPage("etudiant");
+      if (!moi) return;
+      if (idCours) { $("vue-cours").hidden = false; cours(); }
+      else { $("vue-liste").hidden = false; liste(); }
+    })();
+  </script>
+</body>
+</html>

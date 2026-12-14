@@ -1,0 +1,8 @@
+.entete{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.btn.petit{padding:5px 10px;font-size:13px}
+.actions{display:flex;gap:6px;flex-wrap:wrap}
+.formulaire.large{max-width:none}
+.barre-prog{height:8px;background:#E3E8ED;border-radius:4px;margin:4px 0 12px}
+.barre-prog i{display:block;height:100%;background:var(--vert);border-radius:4px}
+.formulaire input[type=checkbox]{width:auto;margin:0 6px 0 0}
+.tableau input{width:100%;padding:6px;border:1px solid #C5CED6;border-radius:6px;font:inherit}

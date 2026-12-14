@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>eLearn : Demandes enseignant</title>
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="stylesheet" href="dashboard.css"><link rel="stylesheet" href="admin.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script><script src="app.js"></script><script src="admin.js"></script>
+</head><body><div class="app">
+<nav class="menu" id="menu" aria-label="Navigation principale"></nav>
+<main class="contenu">
+<h1>Demandes enseignant</h1><p class="sous-titre">Vérifiez l'identité (e-mail institutionnel, département) avant d'accepter</p>
+<form class="filtres" onsubmit="return false">
+<label class="cache" for="f-statut">Statut</label>
+<select id="f-statut"><option value="en_attente">En attente</option><option value="acceptee">Acceptées</option><option value="refusee">Refusées</option><option value="">Toutes</option></select>
+</form>
+<section class="carte"><div class="entete"><h2>Demandes</h2><span class="pastille" id="nb">0</span></div>
+<div class="defile"><table class="tableau" id="t-dem">
+<thead><tr><th>Demandeur</th><th>Département</th><th>Message</th><th>Date</th><th>Statut</th><th>Actions</th></tr></thead><tbody></tbody></table></div></section>
+</main></div>
+<script>
+const LIB = { en_attente: ["pastille attente", "En attente"], acceptee: ["pastille", "Acceptée"], refusee: ["pastille neutre", "Refusée"] };
+async function decider(fonction, id, confirmation) {
+  if (confirmation && !confirm(confirmation)) return;
+  if (alerteErreur((await db.rpc(fonction, { p_id: id })).error)) return;
+  charger();
+}
+async function charger() {
+  let q = db.from("demande_role").select("id, statut, justification, date_demande, departement(nom), utilisateur:utilisateur!utilisateur_id(prenom, nom, email)", { count: "exact" })
+    .order("date_demande", { ascending: false }).limit(100);
+  if ($("f-statut").value) q = q.eq("statut", $("f-statut").value);
+  const { data, error, count } = await q;
+  const tb = $("t-dem").tBodies[0]; tb.textContent = "";
+  if (error) { tb.append(el("tr", {}, el("td", { colSpan: 6 }, error.message))); return; }
+  $("nb").textContent = count ?? data.length;
+  data.forEach((d) => {
+    const u = d.utilisateur || { prenom: "?", nom: "", email: "" };
+    const act = el("td", { className: "actions" });
+    if (d.statut === "en_attente") act.append(
+      el("button", { className: "btn petit", onclick: () => decider("accepter_demande", d.id) }, "Accepter"),
+      el("button", { className: "btn clair petit", onclick: () => decider("refuser_demande", d.id, "Refuser cette demande ?") }, "Refuser"));
+    tb.append(el("tr", {}, el("td", {}, u.prenom + " " + u.nom, el("small", { style: "display:block;color:#5A6672" }, u.email)),
+      el("td", {}, d.departement ? d.departement.nom : "—"), el("td", {}, d.justification || "—"), el("td", {}, dateFr(d.date_demande)),
+      el("td", {}, el("span", { className: LIB[d.statut][0] }, LIB[d.statut][1])), act));
+  });
+  if (!data.length) tb.append(el("tr", {}, el("td", { colSpan: 6 }, "Aucune demande.")));
+}
+(async () => { const moi = await initAdm("admin-demandes"); if (!moi) return; $("f-statut").onchange = charger; charger(); })();
+</script></body></html>

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>eLearn : Forum & annonces</title>
+<link rel="stylesheet" href="dashboard.css"><link rel="stylesheet" href="enseignant.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script><script src="app.js"></script><script src="enseignant.js"></script>
+</head><body><div class="app">
+<nav class="menu" id="menu" aria-label="Navigation principale"></nav>
+<main class="contenu">
+<h1>Forum &amp; annonces</h1><p class="sous-titre">Échangez avec vos étudiants et publiez des annonces</p>
+<div class="messagerie">
+<section class="carte"><h2>Mes forums</h2><ul class="liste liste-forums" id="l-forums"></ul></section>
+<section class="carte"><h2 id="t-forum">Forum</h2><div class="fil" id="fil"></div>
+<form class="formulaire" id="form-msg" style="max-width:none">
+<label for="m-texte">Votre message</label><textarea id="m-texte" rows="3" required></textarea>
+<label><input type="checkbox" id="m-annonce"> Publier comme annonce</label><br>
+<button class="btn" type="submit">Envoyer</button></form></section>
+</div></main></div>
+<script>
+let moi, coursId = null;
+async function messages() {
+  const fil = $("fil"); fil.textContent = "";
+  const { data, error } = await db.from("message").select("id, contenu, date_message, auteur_id, auteur:utilisateur!auteur_id(prenom, nom)").eq("cours_id", coursId).order("date_message");
+  if (error) { fil.textContent = error.message; return; }
+  if (!data.length) fil.append(el("p", { className: "description" }, "Aucun message pour le moment."));
+  data.forEach((m) => {
+    const annonce = m.contenu.startsWith("[Annonce] ");
+    fil.append(el("article", { className: "message" },
+      el("p", {}, el("strong", {}, m.auteur ? m.auteur.prenom + " " + m.auteur.nom : "?"), el("span", { className: "date" }, dateFr(m.date_message)),
+        annonce ? el("span", { className: "pastille attente", style: "margin-left:8px" }, "Annonce") : "",
+        el("button", { className: "btn clair petit", style: "margin-left:8px", onclick: async () => { if (confirm("Supprimer ce message ?")) { await db.from("message").delete().eq("id", m.id); messages(); } } }, "Supprimer")),
+      el("p", {}, annonce ? m.contenu.slice(10) : m.contenu)));
+  });
+}
+function ouvrir(c, lien) {
+  coursId = c.id; $("t-forum").textContent = "Forum : " + c.titre;
+  $("l-forums").querySelectorAll("a").forEach((a) => a.removeAttribute("aria-current"));
+  lien.setAttribute("aria-current", "true"); messages();
+}
+$("form-msg").onsubmit = async (e) => {
+  e.preventDefault();
+  if (!coursId) return;
+  const txt = $("m-texte").value.trim(); if (!txt) return;
+  const { error } = await db.from("message").insert({ contenu: ($("m-annonce").checked ? "[Annonce] " : "") + txt, cours_id: coursId, auteur_id: moi.id });
+  if (error) { alert(error.message); return; }
+  $("m-texte").value = ""; $("m-annonce").checked = false; messages();
+};
+(async () => {
+  moi = await initEns("enseignant-forum"); if (!moi) return;
+  const cours = await mesCours(moi), ul = $("l-forums");
+  if (!cours.length) { ul.append(el("li", {}, "Aucun cours.")); $("form-msg").hidden = true; return; }
+  cours.forEach((c) => { const a = el("a", { href: "#", onclick: (e) => { e.preventDefault(); ouvrir(c, a); } }, c.titre); ul.append(el("li", {}, a)); });
+  ouvrir(cours[0], ul.querySelector("a"));
+})();
+</script></body></html>

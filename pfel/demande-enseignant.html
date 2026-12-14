@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>eLearn : Demande de compte enseignant</title>
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <style>
+    .haut {
+      position: sticky; top: 0; z-index: 20;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 10px 32px; background: rgba(255, 255, 255, .92); backdrop-filter: blur(8px);
+      border-bottom: 1px solid #DDE3E8; box-shadow: 0 2px 12px rgba(18, 59, 68, .06);
+    }
+    .marque { display: flex; align-items: center; gap: 11px; text-decoration: none; color: #123B44; }
+    .marque img { width: 42px; height: 42px; display: block; }
+    .marque .nom { display: block; font-size: 23px; font-weight: 700; letter-spacing: -.3px; line-height: 1; }
+    .marque .nom em { font-style: normal; font-weight: 300; color: #1F6F78; }
+    .marque small { display: block; margin-top: 4px; font-size: 10px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: #5A6672; }
+    .retour { padding: 8px 14px; border-radius: 8px; color: #1B2430; text-decoration: none; font-size: 14px; }
+    .retour:hover { background: #E3F1F2; color: #14585F; }
+
+    .centre { display: flex; justify-content: center; padding: 36px 16px 56px; }
+    .centre .carte { max-width: 500px; padding: 30px; border-radius: 16px; box-shadow: 0 8px 30px rgba(18, 59, 68, .08); }
+    .centre h1 { font-size: 22px; margin: 0 0 6px; }
+    .intro { color: #5A6672; font-size: 14px; margin: 0 0 20px; line-height: 1.5; }
+    select, textarea { display: block; width: 100%; padding: 9px; margin: 4px 0 12px; border: 1px solid #C5CED6; border-radius: 6px; font: inherit; font-size: 14px; background: #fff; }
+    .connecte { background: #E3F1F2; color: #14585F; border-radius: 8px; padding: 10px 12px; font-size: 13px; margin: 0 0 16px; }
+    .aide { font-size: 12px; color: #5A6672; margin: -6px 0 12px; }
+    @media (max-width: 640px) { .haut { padding: 10px 16px; } .marque small { display: none; } }
+  </style>
+</head>
+<body>
+  <header class="haut">
+    <a class="marque" href="index.html" aria-label="eLearn, accueil">
+      <img src="logo.svg" alt="">
+      <span><span class="nom"><em>e</em>Learn</span><small>Plateforme universitaire</small></span>
+    </a>
+    <a class="retour" href="index.html">← Retour à l'accueil</a>
+  </header>
+
+  <main class="centre">
+    <div class="carte">
+      <h1>Demande de compte enseignant</h1>
+      <p class="intro">Le compte enseignant permet de créer des modules, de déposer des ressources et de noter les travaux. Votre demande sera examinée par l'administrateur.</p>
+
+      <form id="form-demande">
+        <p class="connecte" id="connecte" hidden></p>
+
+        <div id="zone-identite">
+          <label for="d-nom">Nom</label>
+          <input id="d-nom" autocomplete="family-name" required>
+          <label for="d-prenom">Prénom</label>
+          <input id="d-prenom" autocomplete="given-name" required>
+          <label for="d-email">E-mail professionnel</label>
+          <input id="d-email" type="email" autocomplete="email" required>
+          <p class="aide">Utilisez votre adresse institutionnelle : elle aide l'administrateur à vous identifier.</p>
+          <label for="d-mdp">Mot de passe (6 caractères minimum)</label>
+          <input id="d-mdp" type="password" minlength="6" autocomplete="new-password" required>
+        </div>
+
+        <label for="d-dep">Département (facultatif)</label>
+        <select id="d-dep"><option value="">Choisir...</option></select>
+
+        <label for="d-just">Votre fonction / pourquoi demandez-vous ce compte ?</label>
+        <textarea id="d-just" rows="3" maxlength="1000" required placeholder="Ex. Maître de conférences en informatique, responsable du module « Apprentissage automatique »."></textarea>
+
+        <button class="btn" type="submit">Envoyer ma demande</button>
+        <p id="msg" class="msg" role="status"></p>
+      </form>
+    </div>
+  </main>
+
+  <script>
+    let profil = null;   // renseigné si la personne est déjà connectée (étudiant)
+
+    async function chargerDepartements() {
+      const { data } = await db.from("departement").select("id, nom, faculte(nom)").order("nom");
+      (data || []).forEach((d) =>
+        $("d-dep").append(el("option", { value: d.id }, (d.faculte ? d.faculte.nom + " — " : "") + d.nom)));
+    }
+
+    $("form-demande").onsubmit = async (e) => {
+      e.preventDefault();
+      const msg = $("msg");
+      msg.className = "msg";
+      msg.textContent = "Envoi de la demande...";
+      const departement = $("d-dep").value || null;
+      const justification = $("d-just").value.trim();
+
+      if (profil) {
+        // Étudiant déjà inscrit : simple demande de changement de rôle
+        const { error } = await db.from("demande_role").insert({
+          utilisateur_id: profil.id, role_souhaite: "enseignant", departement_id: departement, justification,
+        });
+        if (error) {
+          msg.textContent = error.code === "23505"
+            ? "Vous avez déjà une demande en attente."
+            : "Erreur : " + error.message;
+          return;
+        }
+      } else {
+        // Nouvelle personne : création du compte + demande (faite par le trigger SQL)
+        const { error } = await db.auth.signUp({
+          email: $("d-email").value.trim(),
+          password: $("d-mdp").value,
+          options: { data: {
+            nom: $("d-nom").value.trim(), prenom: $("d-prenom").value.trim(),
+            role_souhaite: "enseignant", departement_id: departement, justification,
+          } },
+        });
+        if (error) { msg.textContent = "Erreur : " + error.message; return; }
+        await db.auth.signOut();
+      }
+      msg.className = "msg ok";
+      msg.textContent = "Demande envoyée. Le statut d'enseignant sera activé après examen par l'administrateur ; en attendant, vous avez un accès étudiant.";
+      $("form-demande").reset();
+    };
+
+    (async () => {
+      profil = await getProfil();
+      if (profil && profil.valide) {
+        if (profil.role !== "etudiant") { window.location.href = PAGE_PAR_ROLE[profil.role]; return; }
+        // Déjà connecté : on n'a pas besoin de redemander l'identité
+        $("zone-identite").hidden = true;
+        $("zone-identite").querySelectorAll("input").forEach((i) => (i.required = false));
+        $("connecte").hidden = false;
+        $("connecte").textContent = "Connecté en tant que " + profil.prenom + " " + profil.nom + " (" + profil.email + ")";
+      } else {
+        profil = null;
+      }
+      chargerDepartements();
+    })();
+  </script>
+</body>
+</html>

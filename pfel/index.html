@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>eLearn : Accueil</title>
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <style>
+    html { scroll-behavior: smooth; }
+
+    /* --- Barre de navigation --- */
+    .haut {
+      position: sticky; top: 0; z-index: 20;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 10px 32px;
+      background: rgba(255, 255, 255, .92);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid #DDE3E8;
+      box-shadow: 0 2px 12px rgba(18, 59, 68, .06);
+    }
+    .marque { display: flex; align-items: center; gap: 11px; text-decoration: none; color: #123B44; }
+    .marque img { width: 42px; height: 42px; display: block; }
+    .marque .nom { display: block; font-size: 23px; font-weight: 700; letter-spacing: -.3px; line-height: 1; }
+    .marque .nom em { font-style: normal; font-weight: 300; color: #1F6F78; }
+    .marque small { display: block; margin-top: 4px; font-size: 10px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: #5A6672; }
+    .liens { display: flex; align-items: center; gap: 6px; }
+    .liens a { padding: 8px 14px; border-radius: 8px; color: #1B2430; text-decoration: none; font-size: 14px; }
+    .liens a:hover { background: #E3F1F2; color: #14585F; }
+    .haut .btn { width: auto; padding: 9px 22px; border-radius: 999px; font-weight: 600; }
+    #catalogue { scroll-margin-top: 80px; }
+    @media (max-width: 640px) { .haut { padding: 10px 16px; } .liens a { display: none; } .marque small { display: none; } }
+
+    /* Image de l'université : placez votre photo dans universite.jpg */
+    .hero {
+      min-height: 280px; display: flex; flex-direction: column; justify-content: center;
+      padding: 40px 32px; color: #fff; text-align: center; align-items: center;
+      background: linear-gradient(rgba(18,59,68,.6), rgba(18,59,68,.6)), url("universite.jpg") center / cover no-repeat, #1F6F78;
+    }
+    .hero h1 { font-size: 32px; margin: 0 0 10px; }
+    .hero p { max-width: 640px; margin: 0; color: #E3F1F2; font-size: 16px; }
+
+    .zone { max-width: 960px; margin: 0 auto; padding: 28px 24px 48px; }
+    .zone h2 { font-size: 22px; margin: 0 0 4px; }
+    .fil-ariane { font-size: 13px; color: #5A6672; margin: 0 0 18px; }
+    .fil-ariane a { color: #14585F; }
+    .fil-ariane span.sep { margin: 0 6px; }
+
+    .tuiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+    .tuile { display: block; background: #fff; border: 1px solid #DDE3E8; border-radius: 10px; padding: 16px; color: inherit; text-decoration: none; }
+    .tuile:hover { border-color: #1F6F78; box-shadow: 0 2px 8px rgba(18,59,68,.12); }
+    .tuile strong { display: block; font-size: 16px; margin-bottom: 4px; }
+    .tuile span { font-size: 13px; color: #5A6672; }
+    .vide { color: #5A6672; font-size: 14px; }
+
+    .module { background: #fff; border: 1px solid #DDE3E8; border-radius: 10px; padding: 20px; }
+    .module dl { display: grid; grid-template-columns: 170px 1fr; gap: 8px 12px; margin: 14px 0; font-size: 14px; }
+    .module dt { color: #5A6672; }
+    .module dd { margin: 0; }
+    .chapitres { padding-left: 20px; }
+    .chapitres li { padding: 6px 0; border-bottom: 1px solid #EEF1F4; font-size: 14px; }
+    .chapitres small { display: block; color: #5A6672; }
+
+    /* --- Fenêtre de connexion (centrée) --- */
+    dialog { border: 0; border-radius: 16px; padding: 0; max-width: 420px; width: 92%; box-shadow: 0 20px 60px rgba(0, 0, 0, .3); overflow: hidden; }
+    dialog[open] { animation: apparait .2s ease-out; }
+    dialog::backdrop { background: rgba(18, 59, 68, .55); backdrop-filter: blur(3px); }
+    @keyframes apparait { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }
+    dialog .carte { position: relative; border: 0; border-radius: 0; max-width: none; padding: 28px 28px 24px; }
+    dialog form h2 { font-size: 18px; text-align: center; margin: 0 0 14px; }
+    .fermer { position: absolute; top: 10px; right: 14px; background: none; border: 0; font-size: 26px; line-height: 1; cursor: pointer; color: #5A6672; }
+    .fermer:hover { color: #1B2430; }
+    dialog .lien { margin: 14px 0 0; text-align: center; }
+    dialog .msg:empty { display: none; }
+    dialog .msg { margin: 10px 0 0; }
+    .dlg-logo { text-align: center; margin-bottom: 14px; }
+    .dlg-logo img { width: 54px; height: 54px; }
+    .onglets { display: flex; background: #EEF1F4; border-radius: 10px; padding: 4px; margin-bottom: 18px; }
+    .onglets button { flex: 1; border: 0; background: none; padding: 9px; border-radius: 8px; font: inherit; font-size: 14px; cursor: pointer; color: #5A6672; }
+    .onglets button[aria-selected="true"] { background: #fff; color: #123B44; font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+  </style>
+</head>
+<body>
+  <header class="haut">
+    <a class="marque" href="#" id="lien-accueil" aria-label="eLearn, accueil">
+      <img src="logo.svg" alt="">
+      <span><span class="nom"><em>e</em>Learn</span><small>Plateforme universitaire</small></span>
+    </a>
+    <nav class="liens" aria-label="Menu principal">
+      <a href="#" id="lien-haut">Accueil</a>
+      <a href="#" id="lien-catalogue">Catalogue</a>
+      <button class="btn" id="ouvrir-connexion" type="button">Connexion</button>
+    </nav>
+  </header>
+
+  <section class="hero">
+    <h1>Bienvenue sur la plateforme e-learning de l'Université</h1>
+    <p>Retrouvez vos cours, ressources, devoirs et quiz en ligne. Parcourez le catalogue ci-dessous : faculté, département, niveau, année, semestre, puis module.</p>
+  </section>
+
+  <main class="zone" id="catalogue">
+    <h2>Catalogue des cours</h2>
+    <nav class="fil-ariane" id="fil" aria-label="Fil d'Ariane"></nav>
+    <div id="vue">Chargement...</div>
+  </main>
+
+  <dialog id="dlg">
+    <div class="carte">
+      <button class="fermer" type="button" id="fermer" aria-label="Fermer">&times;</button>
+      <div class="dlg-logo"><img src="logo.svg" alt="eLearn"></div>
+      <div class="onglets" role="tablist">
+        <button type="button" role="tab" id="onglet-connexion" aria-selected="true">Connexion</button>
+        <button type="button" role="tab" id="onglet-inscription" aria-selected="false">Inscription</button>
+      </div>
+      <form id="form-connexion">
+        <h2>Connexion</h2>
+        <label for="c-email">Email</label>
+        <input id="c-email" type="email" required>
+        <label for="c-mdp">Mot de passe</label>
+        <input id="c-mdp" type="password" required>
+        <button class="btn" type="submit">Se connecter</button>
+        <p id="msg-connexion" class="msg" role="status"></p>
+        <p class="lien">Pas encore de compte ? <a href="#" id="vers-inscription">S'inscrire</a></p>
+      </form>
+
+      <form id="form-inscription" hidden>
+        <h2>Inscription</h2>
+        <label for="i-nom">Nom</label>
+        <input id="i-nom" required>
+        <label for="i-prenom">Prénom</label>
+        <input id="i-prenom" required>
+        <label for="i-email">Email</label>
+        <input id="i-email" type="email" required>
+        <label for="i-mdp">Mot de passe (6 caractères minimum)</label>
+        <input id="i-mdp" type="password" minlength="6" required>
+        <button class="btn" type="submit">S'inscrire</button>
+        <p class="lien"><a href="#" id="vers-connexion">Retour à la connexion</a></p>
+        <p id="msg-inscription" class="msg" role="status"></p>
+      </form>
+    </div>
+  </dialog>
+
+  <script>
+    // ------------------------------------------------------------------
+    // CATALOGUE : faculté > département > niveau > [spécialité] > année
+    //             > semestre > module > chapitres
+    // Adresses : #f/F  #d/D  #n/D/N  #p/D/N/P  #a/D/A[/P]  #s/D/S[/P]  #m/M
+    // ------------------------------------------------------------------
+    const H = { fac: [], dep: [], niv: [], spe: [], ann: [], sem: [] };
+    const trouver = (liste, id) => liste.find((x) => String(x.id) === String(id));
+    const vue = $("vue");
+
+    function fil(etapes) {
+      const nav = $("fil");
+      nav.textContent = "";
+      const tout = [["Facultés", "#"], ...etapes];
+      tout.forEach(([libelle, lien], i) => {
+        if (i > 0) nav.append(el("span", { className: "sep" }, "›"));
+        nav.append(i < tout.length - 1 ? el("a", { href: lien }, libelle) : el("strong", {}, libelle));
+      });
+    }
+
+    function tuiles(elements, messageVide) {
+      vue.textContent = "";
+      if (!elements.length) { vue.append(el("p", { className: "vide" }, messageVide)); return; }
+      const grille = el("div", { className: "tuiles" });
+      elements.forEach(([titre, sous, lien]) =>
+        grille.append(el("a", { className: "tuile", href: lien }, el("strong", {}, titre), el("span", {}, sous || ""))));
+      vue.append(grille);
+    }
+
+    function introuvable() {
+      fil([]);
+      vue.textContent = "";
+      vue.append(el("p", { className: "vide" }, "Élément introuvable. "), el("a", { href: "#" }, "Retour au catalogue"));
+    }
+
+    // Fil d'Ariane à partir des éléments connus : d, n, p (spécialité), a, s
+    function chemin({ d, n, p, a, s }) {
+      const e = [];
+      if (d) {
+        const f = trouver(H.fac, d.faculte_id);
+        e.push([f ? f.nom : "Faculté", "#f/" + d.faculte_id], [d.nom, "#d/" + d.id]);
+      }
+      if (d && n) e.push([n.nom, "#n/" + d.id + "/" + n.id]);
+      if (d && n && p) e.push([p.nom, "#p/" + d.id + "/" + n.id + "/" + p.id]);
+      const suffixe = p ? "/" + p.id : "";
+      if (d && a) e.push([a.nom, "#a/" + d.id + "/" + a.id + suffixe]);
+      if (d && s) e.push([s.nom, "#s/" + d.id + "/" + s.id + suffixe]);
+      return e;
+    }
+
+    // --- Vues -----------------------------------------------------------
+    function vueFacultes() {
+      fil([]);
+      tuiles(H.fac.map((f) => [f.nom, f.description, "#f/" + f.id]), "Aucune faculté pour le moment.");
+    }
+
+    function vueDepartements(idF) {
+      const f = trouver(H.fac, idF);
+      if (!f) return introuvable();
+      fil([[f.nom, "#f/" + f.id]]);
+      tuiles(H.dep.filter((d) => d.faculte_id === f.id).map((d) => [d.nom, d.description, "#d/" + d.id]),
+        "Aucun département dans cette faculté.");
+    }
+
+    function vueNiveaux(idD) {
+      const d = trouver(H.dep, idD);
+      if (!d) return introuvable();
+      fil(chemin({ d }));
+      tuiles(H.niv.map((n) => [n.nom, "", "#n/" + d.id + "/" + n.id]), "Aucun niveau.");
+    }
+
+    // Niveau : s'il y a des spécialités (ex. Master Informatique), on les affiche ;
+    // sinon on passe directement aux années.
+    function vueNiveau(idD, idN) {
+      const d = trouver(H.dep, idD), n = trouver(H.niv, idN);
+      if (!d || !n) return introuvable();
+      const specs = H.spe.filter((p) => p.departement_id === d.id && p.niveau_id === n.id);
+      if (!specs.length) return vueAnnees(idD, idN, null);
+      fil(chemin({ d, n }));
+      tuiles(specs.map((p) => [p.nom, p.description || "Spécialité", "#p/" + d.id + "/" + n.id + "/" + p.id]), "Aucune spécialité.");
+    }
+
+    function vueAnnees(idD, idN, idP) {
+      const d = trouver(H.dep, idD), n = trouver(H.niv, idN);
+      const p = idP ? trouver(H.spe, idP) : null;
+      if (!d || !n || (idP && !p)) return introuvable();
+      fil(chemin({ d, n, p }));
+      const suffixe = p ? "/" + p.id : "";
+      tuiles(H.ann.filter((a) => a.niveau_id === n.id).map((a) => [a.nom, p ? p.nom : n.nom, "#a/" + d.id + "/" + a.id + suffixe]),
+        "Aucune année pour ce niveau.");
+    }
+
+    function vueSemestres(idD, idA, idP) {
+      const d = trouver(H.dep, idD), a = trouver(H.ann, idA);
+      const n = a && trouver(H.niv, a.niveau_id);
+      const p = idP ? trouver(H.spe, idP) : null;
+      if (!d || !a || !n || (idP && !p)) return introuvable();
+      fil(chemin({ d, n, p, a }));
+      const suffixe = p ? "/" + p.id : "";
+      tuiles(H.sem.filter((s) => s.annee_id === a.id).map((s) => [s.nom, a.nom, "#s/" + d.id + "/" + s.id + suffixe]),
+        "Aucun semestre pour cette année.");
+    }
+
+    async function vueModules(idD, idS, idP) {
+      const d = trouver(H.dep, idD), s = trouver(H.sem, idS);
+      const a = s && trouver(H.ann, s.annee_id);
+      const n = a && trouver(H.niv, a.niveau_id);
+      const p = idP ? trouver(H.spe, idP) : null;
+      if (!d || !s || !a || !n || (idP && !p)) return introuvable();
+      fil(chemin({ d, n, p, a, s }));
+      vue.textContent = "Chargement...";
+      let q = db.from("cours_catalogue").select("*").eq("departement_id", d.id).eq("semestre_id", s.id).order("titre");
+      if (p) q = q.eq("specialite_id", p.id);
+      const { data, error } = await q;
+      if (error) { vue.textContent = "Impossible de charger les modules."; return; }
+      tuiles(data.map((m) => [
+        m.titre,
+        "Pr. " + m.enseignant_prenom + " " + m.enseignant_nom + (m.annee_universitaire ? " · " + m.annee_universitaire : ""),
+        "#m/" + m.id,
+      ]), "Aucun module publié pour ce semestre.");
+    }
+
+    async function vueModule(idM) {
+      vue.textContent = "Chargement...";
+      const [rm, rc] = await Promise.all([
+        db.from("cours_catalogue").select("*").eq("id", idM).maybeSingle(),
+        db.from("chapitre").select("id, titre, description, ordre").eq("cours_id", idM).order("ordre").order("id"),
+      ]);
+      const m = rm.data;
+      if (rm.error || !m) return introuvable();
+
+      const d = trouver(H.dep, m.departement_id), s = trouver(H.sem, m.semestre_id);
+      const a = s && trouver(H.ann, s.annee_id), n = a && trouver(H.niv, a.niveau_id);
+      const p = m.specialite_id ? trouver(H.spe, m.specialite_id) : null;
+      fil([...chemin({ d, n, p, a, s }), [m.titre, "#m/" + m.id]]);
+
+      const infos = el("dl", {},
+        el("dt", {}, "Nom du module"), el("dd", {}, m.titre),
+        el("dt", {}, "Enseignant"), el("dd", {}, m.enseignant_prenom + " " + m.enseignant_nom),
+        el("dt", {}, "Année universitaire"), el("dd", {}, m.annee_universitaire || "—"));
+
+      const liste = el("ol", { className: "chapitres" });
+      (rc.data || []).forEach((c) =>
+        liste.append(el("li", {}, c.titre, c.description ? el("small", {}, c.description) : "")));
+
+      vue.textContent = "";
+      vue.append(el("article", { className: "module" },
+        el("h3", {}, m.titre),
+        m.description ? el("p", { className: "vide" }, m.description) : "",
+        infos,
+        el("h3", {}, "Chapitres"),
+        (rc.data || []).length ? liste : el("p", { className: "vide" }, "Aucun chapitre pour le moment."),
+        el("p", { className: "vide", style: "margin-top:16px" },
+          "Le contenu des chapitres (ressources, devoirs, quiz) est réservé aux étudiants inscrits. Connectez-vous pour vous inscrire à ce module.")));
+    }
+
+    // --- Routeur ---------------------------------------------------------
+    function route() {
+      const [type, a, b, c] = location.hash.slice(1).split("/");
+      if (type === "f") return vueDepartements(a);
+      if (type === "d") return vueNiveaux(a);
+      if (type === "n") return vueNiveau(a, b);
+      if (type === "p") return vueAnnees(a, b, c);
+      if (type === "a") return vueSemestres(a, b, c);
+      if (type === "s") return vueModules(a, b, c);
+      if (type === "m") return vueModule(a);
+      vueFacultes();
+    }
+
+    async function demarrerCatalogue() {
+      const r = await Promise.all([
+        db.from("faculte").select("*").order("nom"),
+        db.from("departement").select("*").order("nom"),
+        db.from("niveau").select("*").order("ordre"),
+        db.from("specialite").select("*").order("nom"),
+        db.from("annee").select("*").order("ordre"),
+        db.from("semestre").select("*").order("ordre"),
+      ]);
+      if (r.some((x) => x.error)) { vue.textContent = "Impossible de charger le catalogue."; return; }
+      [H.fac, H.dep, H.niv, H.spe, H.ann, H.sem] = r.map((x) => x.data);
+      window.addEventListener("hashchange", route);
+      route();
+    }
+
+    // ------------------------------------------------------------------
+    // CONNEXION / DEMANDE DE COMPTE (fenêtre)
+    // ------------------------------------------------------------------
+    const dlg = $("dlg");
+    function afficher(formulaire) {
+      $("form-connexion").hidden = formulaire !== "connexion";
+      $("form-inscription").hidden = formulaire !== "inscription";
+      $("onglet-connexion").setAttribute("aria-selected", formulaire === "connexion");
+      $("onglet-inscription").setAttribute("aria-selected", formulaire === "inscription");
+    }
+    $("onglet-connexion").onclick = () => afficher("connexion");
+    $("onglet-inscription").onclick = () => afficher("inscription");
+    // Clic sur le fond sombre : fermer la fenêtre
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+
+    // Liens de la barre de navigation
+    $("lien-haut").onclick = $("lien-accueil").onclick = (e) => { e.preventDefault(); location.hash = ""; scrollTo({ top: 0, behavior: "smooth" }); };
+    $("lien-catalogue").onclick = (e) => { e.preventDefault(); location.hash = ""; $("catalogue").scrollIntoView({ behavior: "smooth" }); };
+    $("ouvrir-connexion").onclick = () => { afficher("connexion"); dlg.showModal(); };
+    $("fermer").onclick = () => dlg.close();
+    $("vers-inscription").onclick = (e) => { e.preventDefault(); afficher("inscription"); };
+    $("vers-connexion").onclick = (e) => { e.preventDefault(); afficher("connexion"); };
+
+    $("form-connexion").onsubmit = async (e) => {
+      e.preventDefault();
+      const msg = $("msg-connexion");
+      msg.className = "msg";
+      msg.textContent = "Connexion en cours...";
+      const { error } = await db.auth.signInWithPassword({
+        email: $("c-email").value.trim(),
+        password: $("c-mdp").value,
+      });
+      if (error) {
+        msg.textContent = error.message === "Invalid login credentials"
+          ? "Email ou mot de passe incorrect."
+          : "Erreur : " + error.message;
+        return;
+      }
+      const profil = await getProfil();
+      if (!profil || !profil.valide) {
+        await db.auth.signOut();
+        msg.textContent = "Ce compte est suspendu. Contactez l'administrateur.";
+        return;
+      }
+      window.location.href = PAGE_PAR_ROLE[profil.role];
+    };
+
+    $("form-inscription").onsubmit = async (e) => {
+      e.preventDefault();
+      const msg = $("msg-inscription");
+      msg.className = "msg";
+      msg.textContent = "Création du compte...";
+      const { data, error } = await db.auth.signUp({
+        email: $("i-email").value.trim(),
+        password: $("i-mdp").value,
+        options: { data: { nom: $("i-nom").value.trim(), prenom: $("i-prenom").value.trim() } },
+      });
+      if (error) { msg.textContent = "Erreur : " + error.message; return; }
+      if (data.session) {
+        // Pas de confirmation d'e-mail exigée : la personne est déjà connectée
+        const profil = await getProfil();
+        if (profil && profil.valide) { window.location.href = PAGE_PAR_ROLE[profil.role]; return; }
+      }
+      msg.className = "msg ok";
+      msg.textContent = "Compte créé. Un e-mail de confirmation vous a été envoyé : cliquez sur le lien qu'il contient, puis connectez-vous.";
+      $("form-inscription").reset();
+    };
+
+    // Au chargement : déjà connecté ? sinon on affiche le catalogue
+    (async () => {
+      const profil = await getProfil();
+      if (profil && profil.valide) {
+        // Connecté : on garde l'accueil, mais le bouton mène à l'espace de la personne
+        const bouton = $("ouvrir-connexion");
+        bouton.textContent = "Mon espace";
+        bouton.onclick = () => { window.location.href = PAGE_PAR_ROLE[profil.role]; };
+      }
+      demarrerCatalogue();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>eLearn : Messages</title>
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</head>
+<body>
+  <div class="app">
+
+    <nav class="menu" aria-label="Navigation principale">
+      <div class="logo">eLearn</div>
+      <a href="etudiant.html">Tableau de bord</a>
+      <a href="etudiant-catalogue.html">Catalogue des cours</a>
+      <a href="etudiant-cours.html">Mes cours</a>
+      <a href="etudiant-devoirs.html">Devoirs &amp; quiz</a>
+      <a href="etudiant-notes.html">Mes notes</a>
+      <a href="etudiant-messages.html" aria-current="page">Messages</a>
+      <a href="etudiant-profil.html">Mon profil</a>
+      <div class="utilisateur"><span id="profil-nom"></span></div>
+      <a class="deconnexion" href="index.html">Déconnexion</a>
+    </nav>
+
+    <main class="contenu">
+      <h1>Messages</h1>
+      <p class="sous-titre">Le forum de chacun de vos cours</p>
+
+      <div class="messagerie">
+        <section class="carte" aria-label="Mes forums">
+          <h2>Mes forums</h2>
+          <ul class="liste liste-forums" id="liste-forums"></ul>
+        </section>
+
+        <section class="carte" aria-label="Discussion">
+          <h2 id="titre-forum">Forum</h2>
+          <div class="fil" id="fil-messages"></div>
+
+          <form class="formulaire" id="form-message" style="max-width: none;">
+            <label for="nouveau-message">Votre message</label>
+            <textarea id="nouveau-message" rows="3" required></textarea>
+            <button class="btn" type="submit">Envoyer</button>
+          </form>
+        </section>
+      </div>
+    </main>
+
+  </div>
+
+  <script>
+    let moi = null, coursId = null;
+
+    async function messages() {
+      const fil = $("fil-messages");
+      fil.textContent = "Chargement...";
+      const { data, error } = await db.from("message")
+        .select("id, contenu, date_message, auteur_id, auteur:utilisateur!auteur_id(prenom, nom, role)")
+        .eq("cours_id", coursId).order("date_message", { ascending: false }).limit(100);
+      fil.textContent = "";
+      if (error) { fil.textContent = "Erreur : " + error.message; return; }
+      if (!data.length) { fil.append(el("p", { className: "description" }, "Aucun message pour le moment.")); return; }
+      data.reverse().forEach((m) => {
+        const annonce = m.contenu.startsWith("[Annonce] ");
+        const entete = el("p", {},
+          el("strong", {}, m.auteur ? m.auteur.prenom + " " + m.auteur.nom : "?"),
+          m.auteur && m.auteur.role === "enseignant" ? el("span", { className: "pastille neutre", style: "margin-left:8px" }, "Enseignant") : "",
+          annonce ? el("span", { className: "pastille attente", style: "margin-left:8px" }, "Annonce") : "",
+          el("span", { className: "date" }, dateFr(m.date_message)));
+        if (m.auteur_id === moi.id) entete.append(el("button", {
+          className: "btn clair", type: "button", style: "margin-left:8px;padding:2px 8px;font-size:12px",
+          onclick: async () => {
+            if (!confirm("Supprimer ce message ?")) return;
+            await db.from("message").delete().eq("id", m.id);
+            messages();
+          },
+        }, "Supprimer"));
+        fil.append(el("article", { className: "message" }, entete, el("p", {}, annonce ? m.contenu.slice(10) : m.contenu)));
+      });
+      fil.scrollTop = fil.scrollHeight;
+    }
+
+    function ouvrir(c, lien) {
+      coursId = c.id;
+      $("titre-forum").textContent = "Forum : " + c.titre;
+      $("liste-forums").querySelectorAll("a").forEach((a) => a.removeAttribute("aria-current"));
+      lien.setAttribute("aria-current", "true");
+      messages();
+    }
+
+    $("form-message").onsubmit = async (e) => {
+      e.preventDefault();
+      const texte = $("nouveau-message").value.trim();
+      if (!texte || !coursId) return;
+      const { error } = await db.from("message").insert({ contenu: texte, cours_id: coursId, auteur_id: moi.id });
+      if (error) { alert("Message refusé : " + error.message); return; }
+      $("nouveau-message").value = "";
+      messages();
+    };
+
+    (async () => {
+      moi = await initPage("etudiant");
+      if (!moi) return;
+      const { data } = await db.from("inscription").select("cours(id, titre)")
+        .eq("etudiant_id", moi.id).eq("statut", "acceptee");
+      const cours = (data || []).map((i) => i.cours).filter(Boolean);
+      const ul = $("liste-forums");
+      if (!cours.length) {
+        ul.append(el("li", {}, "Aucun forum : inscrivez-vous d'abord à un cours."));
+        $("titre-forum").textContent = "Forum";
+        $("form-message").hidden = true;
+        return;
+      }
+      cours.forEach((c) => {
+        const a = el("a", { href: "#", onclick: (e) => { e.preventDefault(); ouvrir(c, a); } }, c.titre);
+        ul.append(el("li", {}, a));
+      });
+      ouvrir(cours[0], ul.querySelector("a"));
+    })();
+  </script>
+</body>
+</html>

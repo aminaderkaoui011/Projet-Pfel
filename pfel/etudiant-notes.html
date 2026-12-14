@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>eLearn : Mes notes</title>
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</head>
+<body>
+  <div class="app">
+
+    <nav class="menu" aria-label="Navigation principale">
+      <div class="logo">eLearn</div>
+      <a href="etudiant.html">Tableau de bord</a>
+      <a href="etudiant-catalogue.html">Catalogue des cours</a>
+      <a href="etudiant-cours.html">Mes cours</a>
+      <a href="etudiant-devoirs.html">Devoirs &amp; quiz</a>
+      <a href="etudiant-notes.html" aria-current="page">Mes notes</a>
+      <a href="etudiant-messages.html">Messages</a>
+      <a href="etudiant-profil.html">Mon profil</a>
+      <div class="utilisateur"><span id="profil-nom"></span></div>
+      <a class="deconnexion" href="index.html">Déconnexion</a>
+    </nav>
+
+    <main class="contenu">
+      <h1>Mes notes</h1>
+      <p class="sous-titre">Résultats de vos devoirs et de vos quiz</p>
+
+      <section class="stats" aria-label="Résumé">
+        <div class="carte stat"><span>Moyenne des devoirs</span><strong id="s-moy">—</strong></div>
+        <div class="carte stat"><span>Devoirs notés</span><strong id="s-dev">0</strong></div>
+        <div class="carte stat"><span>Quiz passés</span><strong id="s-quiz">0</strong></div>
+      </section>
+
+      <section class="carte">
+        <h2>Détail des notes</h2>
+        <div class="defile">
+          <table class="tableau" id="table-notes">
+            <thead>
+              <tr><th scope="col">Évaluation</th><th scope="col">Cours</th><th scope="col">Type</th><th scope="col">Note</th><th scope="col">Commentaire</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+  </div>
+
+  <script>
+    (async () => {
+      const moi = await initPage("etudiant");
+      if (!moi) return;
+      const tb = $("table-notes").tBodies[0];
+
+      const [rr, rt] = await Promise.all([
+        db.from("remise").select("note, commentaire, date_remise, devoir(titre, cours(titre))")
+          .eq("etudiant_id", moi.id).not("note", "is", null).order("date_remise", { ascending: false }),
+        db.from("tentative").select("quiz_id, score, total, date_tentative, quiz(titre, cours(titre))")
+          .eq("etudiant_id", moi.id).order("date_tentative", { ascending: false }),
+      ]);
+      if (rr.error || rt.error) {
+        tb.append(el("tr", {}, el("td", { colSpan: 5 }, "Erreur : " + (rr.error || rt.error).message)));
+        return;
+      }
+      const devoirs = rr.data, quiz = rt.data;
+
+      $("s-dev").textContent = devoirs.length;
+      $("s-quiz").textContent = new Set(quiz.map((t) => t.quiz_id)).size;
+      if (devoirs.length) {
+        const moy = devoirs.reduce((s, r) => s + Number(r.note), 0) / devoirs.length;
+        $("s-moy").textContent = moy.toFixed(1) + "/20";
+      }
+
+      const ligne = (titre, cours, type, note, commentaire) => tb.append(el("tr", {},
+        el("td", {}, titre), el("td", {}, cours),
+        el("td", {}, el("span", { className: "pastille neutre" }, type)),
+        el("td", {}, el("strong", {}, note)), el("td", {}, commentaire || "—")));
+
+      devoirs.forEach((r) => ligne(r.devoir ? r.devoir.titre : "Devoir",
+        r.devoir && r.devoir.cours ? r.devoir.cours.titre : "", "Devoir", r.note + "/20", r.commentaire));
+      quiz.forEach((t) => ligne(t.quiz ? t.quiz.titre : "Quiz",
+        t.quiz && t.quiz.cours ? t.quiz.cours.titre : "", "Quiz", t.score + (t.total ? "/" + t.total : ""), ""));
+      if (!tb.rows.length) tb.append(el("tr", {}, el("td", { colSpan: 5 }, "Aucune note pour le moment.")));
+    })();
+  </script>
+</body>
+</html>
